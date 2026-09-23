@@ -18,32 +18,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!verify_csrf_token($csrf_token)) {
         $error_message = 'Güvenlik doğrulaması başarısız (CSRF).';
     } else {
-        if ($action === 'approve') {
-            $id = intval($_POST['id']);
+        $id = intval($_POST['id'] ?? 0);
+        if ($id <= 0) {
+            $error_message = 'Gecersiz yorum ID.';
+        } elseif ($action === 'approve') {
             try {
                 $stmt = $pdo->prepare("UPDATE blog_comments SET is_approved = 1 WHERE id = :id");
                 $stmt->execute(['id' => $id]);
-                $success_message = 'Yorum başarıyla onaylandı ve yayına alındı.';
-            } catch (Exception $e) {
-                $error_message = 'Hata: ' . $e->getMessage();
+                $success_message = 'Yorum basariyla onaylandi ve yayina alindi.';
+            } catch (Throwable $e) {
+                error_log("Comment approve error: " . $e->getMessage());
+                $error_message = 'Yorum onaylanirken bir hata olustu.';
             }
         } elseif ($action === 'unapprove') {
-            $id = intval($_POST['id']);
             try {
                 $stmt = $pdo->prepare("UPDATE blog_comments SET is_approved = 0 WHERE id = :id");
                 $stmt->execute(['id' => $id]);
-                $success_message = 'Yorum onayı kaldırıldı.';
-            } catch (Exception $e) {
-                $error_message = 'Hata: ' . $e->getMessage();
+                $success_message = 'Yorum onayi kaldirildi.';
+            } catch (Throwable $e) {
+                error_log("Comment unapprove error: " . $e->getMessage());
+                $error_message = 'Yorum guncellenirken bir hata olustu.';
             }
         } elseif ($action === 'delete') {
-            $id = intval($_POST['id']);
             try {
                 $stmt = $pdo->prepare("DELETE FROM blog_comments WHERE id = :id");
                 $stmt->execute(['id' => $id]);
-                $success_message = 'Yorum başarıyla silindi.';
-            } catch (Exception $e) {
-                $error_message = 'Hata: ' . $e->getMessage();
+                $success_message = 'Yorum basariyla silindi.';
+            } catch (Throwable $e) {
+                error_log("Comment delete error: " . $e->getMessage());
+                $error_message = 'Yorum silinirken bir hata olustu.';
             }
         }
     }

@@ -54,7 +54,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $content = trim($_POST['content']);
             $content_en = trim($_POST['content_en'] ?? '');
             if (empty($content_en) && !empty($content)) $content_en = auto_translate($content, 'tr', 'en');
-            $project_link = trim($_POST['project_link']);
+            $project_link = sanitize_url(trim($_POST['project_link'] ?? ''));
             $slug = trim($_POST['slug']);
             $category = trim($_POST['category']);
             
@@ -229,7 +229,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $content = trim($_POST['content']);
             $content_en = trim($_POST['content_en'] ?? '');
             if (empty($content_en) && !empty($content)) $content_en = auto_translate($content, 'tr', 'en');
-            $project_link = trim($_POST['project_link']);
+            $project_link = sanitize_url(trim($_POST['project_link'] ?? ''));
             $slug = trim($_POST['slug']);
             $category = trim($_POST['category']);
             
@@ -264,10 +264,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     // Handle legacy file deletion
                     if (isset($_POST['delete_legacy_file']) && $_POST['delete_legacy_file'] === '1') {
                         if (!empty($file_path)) {
-                            $old_file_path = '../uploads/' . $file_path;
-                            if (file_exists($old_file_path)) {
-                                @unlink($old_file_path);
-                            }
+                            safe_delete_upload($file_path);
                             $file_path = '';
                         }
                     }
@@ -275,9 +272,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     // Check if new image is uploaded
                     if (isset($_FILES['image']) && $_FILES['image']['error'] !== UPLOAD_ERR_NO_FILE) {
                         $new_image = handle_image_upload($_FILES['image']);
-                        $old_image_path = '../uploads/' . $image_path;
-                        if (file_exists($old_image_path)) {
-                            @unlink($old_image_path);
+                        if (!empty($image_path)) {
+                            safe_delete_upload($image_path);
                         }
                         $image_path = $new_image;
                     }
@@ -286,10 +282,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if (isset($_FILES['project_file']) && $_FILES['project_file']['error'] !== UPLOAD_ERR_NO_FILE) {
                         $new_file = handle_file_upload($_FILES['project_file']);
                         if (!empty($file_path)) {
-                            $old_file_path = '../uploads/' . $file_path;
-                            if (file_exists($old_file_path)) {
-                                @unlink($old_file_path);
-                            }
+                            safe_delete_upload($file_path);
                         }
                         $file_path = $new_file;
                     }
@@ -318,10 +311,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             $stmt_get_img->execute(['id' => $img_id, 'project_id' => $id]);
                             $img_data = $stmt_get_img->fetch();
                             if ($img_data) {
-                                $img_file_path = '../uploads/' . $img_data['image_path'];
-                                if (file_exists($img_file_path)) {
-                                    @unlink($img_file_path);
-                                }
+                                safe_delete_upload($img_data['image_path']);
                                 $stmt_del_single = $pdo->prepare("DELETE FROM project_images WHERE id = :id");
                                 $stmt_del_single->execute(['id' => $img_id]);
                             }
@@ -389,10 +379,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             $stmt_get_f->execute(['id' => $file_id, 'project_id' => $id]);
                             $file_data = $stmt_get_f->fetch();
                             if ($file_data) {
-                                $file_disk_path = '../uploads/' . $file_data['file_path'];
-                                if (file_exists($file_disk_path)) {
-                                    @unlink($file_disk_path);
-                                }
+                                safe_delete_upload($file_data['file_path']);
                                 $stmt_del_f = $pdo->prepare("DELETE FROM project_files WHERE id = :id");
                                 $stmt_del_f->execute(['id' => $file_id]);
                             }
@@ -494,60 +481,65 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
         } elseif ($action === 'delete') {
-            $id = intval($_POST['id']);
-            try {
-                // Fetch image and file to delete from disk
-                $stmt = $pdo->prepare("SELECT image_path, file_path FROM portfolio WHERE id = :id");
-                $stmt->execute(['id' => $id]);
-                $project = $stmt->fetch();
-                
-                if ($project) {
-                    $image_path = '../uploads/' . $project['image_path'];
-                    if (file_exists($image_path)) {
-                        @unlink($image_path);
-                    }
-                    
-                    if (!empty($project['file_path'])) {
-                        $old_file = '../uploads/' . $project['file_path'];
-                        if (file_exists($old_file)) {
-                            @unlink($old_file);
-                        }
-                    }
-                    
-                    // Fetch and delete gallery images first
-                    $stmt_g = $pdo->prepare("SELECT image_path FROM project_images WHERE project_id = :project_id");
-                    $stmt_g->execute(['project_id' => $id]);
-                    $g_images = $stmt_g->fetchAll();
-                    foreach ($g_images as $g_img) {
-                        $g_path = '../uploads/' . $g_img['image_path'];
-                        if (file_exists($g_path)) {
-                            @unlink($g_path);
-                        }
-                    }
-                    $stmt_del_g = $pdo->prepare("DELETE FROM project_images WHERE project_id = :project_id");
-                    $stmt_del_g->execute(['project_id' => $id]);
-                    
-                    // Fetch and delete project files first
-                    $stmt_f_del = $pdo->prepare("SELECT file_path FROM project_files WHERE project_id = :project_id");
-                    $stmt_f_del->execute(['project_id' => $id]);
-                    $p_files_del = $stmt_f_del->fetchAll();
-                    foreach ($p_files_del as $p_f_del) {
-                        $f_del_path = '../uploads/' . $p_f_del['file_path'];
-                        if (file_exists($f_del_path)) {
-                            @unlink($f_del_path);
-                        }
-                    }
-                    $stmt_del_p_files = $pdo->prepare("DELETE FROM project_files WHERE project_id = :project_id");
-                    $stmt_del_p_files->execute(['project_id' => $id]);
-                    
-                    $stmt = $pdo->prepare("DELETE FROM portfolio WHERE id = :id");
+            $id = intval($_POST['id'] ?? 0);
+            if ($id <= 0) {
+                $error_message = 'Gecersiz proje ID.';
+            } else {
+                try {
+                    $stmt = $pdo->prepare("SELECT image_path, file_path FROM portfolio WHERE id = :id");
                     $stmt->execute(['id' => $id]);
-                    $success_message = 'Proje başarıyla silindi.';
-                } else {
-                    $error_message = 'Proje bulunamadı.';
+                    $project = $stmt->fetch(PDO::FETCH_ASSOC);
+                    
+                    if ($project) {
+                        $files_to_delete = [];
+                        if (!empty($project['image_path'])) {
+                            $files_to_delete[] = (string)$project['image_path'];
+                        }
+                        if (!empty($project['file_path'])) {
+                            $files_to_delete[] = (string)$project['file_path'];
+                        }
+                        
+                        // Fetch gallery images
+                        $stmt_g = $pdo->prepare("SELECT image_path FROM project_images WHERE project_id = :project_id");
+                        $stmt_g->execute(['project_id' => $id]);
+                        $g_images = $stmt_g->fetchAll(PDO::FETCH_ASSOC);
+                        foreach ($g_images as $g_img) {
+                            if (!empty($g_img['image_path'])) {
+                                $files_to_delete[] = (string)$g_img['image_path'];
+                            }
+                        }
+                        
+                        // Fetch project files
+                        $stmt_f_del = $pdo->prepare("SELECT file_path FROM project_files WHERE project_id = :project_id");
+                        $stmt_f_del->execute(['project_id' => $id]);
+                        $p_files_del = $stmt_f_del->fetchAll(PDO::FETCH_ASSOC);
+                        foreach ($p_files_del as $p_f_del) {
+                            if (!empty($p_f_del['file_path'])) {
+                                $files_to_delete[] = (string)$p_f_del['file_path'];
+                            }
+                        }
+                        
+                        $pdo->beginTransaction();
+                        $pdo->prepare("DELETE FROM project_images WHERE project_id = :project_id")->execute(['project_id' => $id]);
+                        $pdo->prepare("DELETE FROM project_files WHERE project_id = :project_id")->execute(['project_id' => $id]);
+                        $pdo->prepare("DELETE FROM portfolio WHERE id = :id")->execute(['id' => $id]);
+                        $pdo->commit();
+                        
+                        // Safely remove files after successful commit
+                        foreach ($files_to_delete as $f_item) {
+                            safe_delete_upload($f_item);
+                        }
+                        $success_message = 'Proje ve tum iliskili dosyalari basariyla silindi.';
+                    } else {
+                        $error_message = 'Silinecek proje bulunamadi.';
+                    }
+                } catch (Throwable $e) {
+                    if ($pdo->inTransaction()) {
+                        $pdo->rollBack();
+                    }
+                    error_log("Portfolio delete error: " . $e->getMessage());
+                    $error_message = 'Proje silinirken bir hata olustu.';
                 }
-            } catch (PDOException $e) {
-                $error_message = 'Veritabanı hatası: ' . $e->getMessage();
             }
         }
     }
@@ -841,7 +833,7 @@ $token = generate_csrf_token();
                                     <?php endif; ?>
                                     <div class="portfolio-info">
                                         <h4><?php echo escape($item['title']); ?></h4>
-                                        <p class="portfolio-desc-brief"><?php echo mb_strimwidth(escape($item['description']), 0, 80, '...'); ?></p>
+                                        <p class="portfolio-desc-brief"><?php echo escape(mb_strimwidth($item['description'], 0, 80, '...')); ?></p>
                                         <div class="actions">
                                             <a href="portfolio.php?edit=<?php echo $item['id']; ?>" class="btn btn-xs btn-primary-outline">Düzenle</a>
                                             <form action="portfolio.php" method="POST" onsubmit="return confirm('Bu projeyi silmek istediğinize emin misiniz? Sildiğinizde resmi de kalıcı olarak silinecektir.');" style="display:inline;">

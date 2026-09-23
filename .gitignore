@@ -1,5 +1,8 @@
 # IDE / Editor Files
-.vscode/
+.vscode/*
+!.vscode/launch.json
+!.vscode/tasks.json
+!.vscode/run_server.ps1
 .idea/
 *.suo
 *.ntvs*
@@ -8,35 +11,43 @@
 *.sw?
 .DS_Store
 Thumbs.db
+Desktop.ini
 
-# Database (Ignore local database to prevent committing sensitive data)
+# Database & Backups
 data/*.db
 data/*.sqlite
 data/*.sqlite3
 data/site.db
+*.sql
+*.sql.gz
+*.bak
 
 # User Uploaded Images/Files
 uploads/*
 !uploads/.gitkeep
 !uploads/index.php
+!uploads/.htaccess
 
 # PHP / Composer
 vendor/
 composer.phar
 composer.lock
 
-# Test and Scratch Files
+# Logs and Scratch Files
 test.php
 test2.php
 test3.php
 *.log
+php_errors.log
+*.tmp
 
 # Environment Files
 .env
 .env.*
 !.env.example
 
-# Diagnostic / Test Files
+# Diagnostic / Removed Scripts
 diag.php
 charset_test.php
-
+db_check.php
+db_update.php

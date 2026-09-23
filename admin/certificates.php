@@ -39,7 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (empty($title_en) && !empty($title)) $title_en = auto_translate($title, 'tr', 'en');
                 $issuer = trim($_POST['issuer']);
                 $date_issued = trim($_POST['date_issued']);
-                $link = trim($_POST['link'] ?? '');
+                $link = sanitize_url(trim($_POST['link'] ?? ''));
                 
                 if (empty($title) || empty($issuer)) {
                     $error_message = 'Sertifika adı ve veren kurum zorunludur.';
@@ -67,13 +67,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             $stmt = $pdo->prepare("SELECT image_path FROM certificates WHERE id = :id");
                             $stmt->execute(['id' => $id]);
                             $cert = $stmt->fetch();
-                            $image_path = $cert['image_path'];
+                            $image_path = $cert ? $cert['image_path'] : '';
                             
                             if (isset($_FILES['image']) && $_FILES['image']['error'] !== UPLOAD_ERR_NO_FILE) {
                                 $new_image = handle_image_upload($_FILES['image']);
                                 if (!empty($image_path)) {
-                                    $old_image = '../uploads/' . $image_path;
-                                    if (file_exists($old_image)) @unlink($old_image);
+                                    safe_delete_upload($image_path);
                                 }
                                 $image_path = $new_image;
                             }
@@ -90,27 +89,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             ]);
                             $success_message = 'Sertifika başarıyla güncellendi.';
                         }
-                    } catch (Exception $e) {
+                    } catch (Throwable $e) {
+                        error_log("Certificate update error: " . $e->getMessage());
                         $error_message = 'Hata: ' . $e->getMessage();
                     }
                 }
             } elseif ($action === 'delete') {
-                $id = intval($_POST['id']);
-                try {
-                    $stmt = $pdo->prepare("SELECT image_path FROM certificates WHERE id = :id");
-                    $stmt->execute(['id' => $id]);
-                    $cert = $stmt->fetch();
-                    
-                    if ($cert && !empty($cert['image_path'])) {
-                        $img = '../uploads/' . $cert['image_path'];
-                        if (file_exists($img)) @unlink($img);
+                $id = intval($_POST['id'] ?? 0);
+                if ($id <= 0) {
+                    $error_message = 'Gecersiz sertifika ID.';
+                } else {
+                    try {
+                        $stmt = $pdo->prepare("SELECT image_path FROM certificates WHERE id = :id");
+                        $stmt->execute(['id' => $id]);
+                        $cert = $stmt->fetch(PDO::FETCH_ASSOC);
+                        
+                        if ($cert) {
+                            $stmt = $pdo->prepare("DELETE FROM certificates WHERE id = :id");
+                            $stmt->execute(['id' => $id]);
+                            
+                            if (!empty($cert['image_path'])) {
+                                safe_delete_upload((string)$cert['image_path']);
+                            }
+                            $success_message = 'Sertifika basariyla silindi.';
+                        } else {
+                            $error_message = 'Silinecek sertifika bulunamadi.';
+                        }
+                    } catch (Throwable $e) {
+                        error_log("Certificate delete error: " . $e->getMessage());
+                        $error_message = 'Sertifika silinirken bir hata olustu.';
                     }
-                    
-                    $stmt = $pdo->prepare("DELETE FROM certificates WHERE id = :id");
-                    $stmt->execute(['id' => $id]);
-                    $success_message = 'Sertifika başarıyla silindi.';
-                } catch (Exception $e) {
-                    $error_message = 'Hata: ' . $e->getMessage();
                 }
             }
         }

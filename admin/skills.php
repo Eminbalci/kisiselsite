@@ -79,13 +79,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
         } elseif ($action === 'delete') {
-            $id = intval($_POST['id']);
-            try {
-                $stmt = $pdo->prepare("DELETE FROM skills WHERE id = :id");
-                $stmt->execute(['id' => $id]);
-                $success_message = 'Yetenek başarıyla silindi.';
-            } catch (PDOException $e) {
-                $error_message = 'Hata: ' . $e->getMessage();
+            $id = intval($_POST['id'] ?? 0);
+            if ($id <= 0) {
+                $error_message = 'Gecersiz yetenek ID.';
+            } else {
+                try {
+                    $stmt = $pdo->prepare("DELETE FROM skills WHERE id = :id");
+                    $stmt->execute(['id' => $id]);
+                    $success_message = 'Yetenek başarıyla silindi.';
+                } catch (PDOException $e) {
+                    $error_message = 'Hata: ' . $e->getMessage();
+                }
             }
         } elseif ($action === 'add_category') {
             $cat_name = trim($_POST['category_name']);
@@ -104,13 +108,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
         } elseif ($action === 'delete_category') {
-            $cat_id = intval($_POST['category_id']);
-            try {
-                $stmt = $pdo->prepare("DELETE FROM skill_categories WHERE id = :id");
-                $stmt->execute(['id' => $cat_id]);
-                $success_message = 'Kategori başarıyla silindi.';
-            } catch (PDOException $e) {
-                $error_message = 'Kategori silinirken hata oluştu: ' . $e->getMessage();
+            $cat_id = intval($_POST['category_id'] ?? 0);
+            if ($cat_id <= 0) {
+                $error_message = 'Gecersiz kategori ID.';
+            } else {
+                try {
+                    $stmt_c = $pdo->prepare("SELECT name FROM skill_categories WHERE id = :id");
+                    $stmt_c->execute(['id' => $cat_id]);
+                    $cat_row = $stmt_c->fetch(PDO::FETCH_ASSOC);
+                    
+                    if ($cat_row) {
+                        $chk_s = $pdo->prepare("SELECT COUNT(*) FROM skills WHERE category = :cat");
+                        $chk_s->execute(['cat' => $cat_row['name']]);
+                        $skills_in_cat = (int)$chk_s->fetchColumn();
+                        
+                        if ($skills_in_cat > 0) {
+                            $error_message = "Bu kategoriye ait {$skills_in_cat} adet yetenek bulunmaktadir. Once bu yetenekleri baska kategoriye tasiyiniz veya siliniz.";
+                        } else {
+                            $stmt = $pdo->prepare("DELETE FROM skill_categories WHERE id = :id");
+                            $stmt->execute(['id' => $cat_id]);
+                            $success_message = 'Kategori basariyla silindi.';
+                        }
+                    } else {
+                        $error_message = 'Silinecek kategori bulunamadi.';
+                    }
+                } catch (Throwable $e) {
+                    error_log("Category delete error: " . $e->getMessage());
+                    $error_message = 'Kategori silinirken bir hata olustu.';
+                }
             }
         }
     }

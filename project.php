@@ -30,10 +30,18 @@ if (!$project && isset($_GET['id'])) {
     $project = $stmt->fetch();
 }
 
-// Redirect to home if project not found
+// Return 404 if project not found
 if (!$project) {
-    header("Location: " . $site_url . "/");
+    http_response_code(404);
+    require __DIR__ . '/404.php';
     exit();
+}
+
+// Throttled page view increment
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && !isset($_SESSION['viewed_project_' . $project['id']])) {
+    $stmt = $pdo->prepare("UPDATE portfolio SET views = views + 1 WHERE id = :id");
+    $stmt->execute(['id' => $project['id']]);
+    $_SESSION['viewed_project_' . $project['id']] = true;
 }
 
 // Fetch project gallery images
@@ -48,7 +56,6 @@ $stmt_files = $pdo->prepare("SELECT * FROM project_files WHERE project_id = :pro
 $stmt_files->execute(['project_id' => $project['id']]);
 $project_files = $stmt_files->fetchAll();
 ?>
-<!DOCTYPE html>
 <!DOCTYPE html>
 <html lang="<?php echo $lang; ?>">
 <head>
@@ -101,16 +108,16 @@ $project_files = $stmt_files->fetchAll();
     <!-- Dynamic Theme Colors -->
     <style>
     :root {
-        --primary: <?php echo escape($settings['theme_color'] ?? '#d97706'); ?>;
-        --primary-glow: <?php echo hex2rgba($settings['theme_color'] ?? '#d97706', 0.35); ?>;
-        --secondary: <?php echo escape($settings['theme_secondary_color'] ?? '#fbbf24'); ?>;
-        --secondary-glow: <?php echo hex2rgba($settings['theme_secondary_color'] ?? '#fbbf24', 0.35); ?>;
+        --primary: <?php echo escape(sanitize_hex_color($settings['theme_color'] ?? '#d97706', '#d97706')); ?>;
+        --primary-glow: <?php echo hex2rgba(sanitize_hex_color($settings['theme_color'] ?? '#d97706', '#d97706'), 0.35); ?>;
+        --secondary: <?php echo escape(sanitize_hex_color($settings['theme_secondary_color'] ?? '#fbbf24', '#fbbf24')); ?>;
+        --secondary-glow: <?php echo hex2rgba(sanitize_hex_color($settings['theme_secondary_color'] ?? '#fbbf24', '#fbbf24'), 0.35); ?>;
     }
     html.light-theme, body.light-theme {
-        --primary: <?php echo escape($settings['theme_color_light'] ?? '#2563eb'); ?>;
-        --primary-glow: <?php echo hex2rgba($settings['theme_color_light'] ?? '#2563eb', 0.35); ?>;
-        --secondary: <?php echo escape($settings['theme_secondary_color_light'] ?? '#60a5fa'); ?>;
-        --secondary-glow: <?php echo hex2rgba($settings['theme_secondary_color_light'] ?? '#60a5fa', 0.35); ?>;
+        --primary: <?php echo escape(sanitize_hex_color($settings['theme_color_light'] ?? '#2563eb', '#2563eb')); ?>;
+        --primary-glow: <?php echo hex2rgba(sanitize_hex_color($settings['theme_color_light'] ?? '#2563eb', '#2563eb'), 0.35); ?>;
+        --secondary: <?php echo escape(sanitize_hex_color($settings['theme_secondary_color_light'] ?? '#60a5fa', '#60a5fa')); ?>;
+        --secondary-glow: <?php echo hex2rgba(sanitize_hex_color($settings['theme_secondary_color_light'] ?? '#60a5fa', '#60a5fa'), 0.35); ?>;
     }
     </style>
     
@@ -423,7 +430,7 @@ $project_files = $stmt_files->fetchAll();
             
             <div class="project-action-buttons">
                 <?php if (!empty($project['project_link'])): ?>
-                    <a href="<?php echo escape($project['project_link']); ?>" target="_blank" class="btn btn-primary">
+                    <a href="<?php echo escape(sanitize_url($project['project_link'])); ?>" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
                         <?php echo __('Projeyi İncele (GitHub / Web)', 'View Project (GitHub / Web)'); ?> →
                     </a>
                 <?php endif; ?>
@@ -454,14 +461,16 @@ $project_files = $stmt_files->fetchAll();
         </a>
     </footer>
 
-    <!-- Marked.js Markdown Parser -->
+    <!-- Marked.js Markdown Parser and DOMPurify for XSS Protection -->
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.0.6/dist/purify.min.js"></script>
     <script>
         document.addEventListener("DOMContentLoaded", () => {
             const mdSource = document.getElementById('project-markdown-source');
             const renderedDiv = document.getElementById('project-rendered-content');
             if (mdSource && renderedDiv && mdSource.textContent.trim()) {
-                renderedDiv.innerHTML = marked.parse(mdSource.textContent);
+                const parsedHtml = marked.parse(mdSource.textContent);
+                renderedDiv.innerHTML = typeof DOMPurify !== 'undefined' ? DOMPurify.sanitize(parsedHtml) : parsedHtml;
             }
 
             // Image Slider Logic

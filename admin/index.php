@@ -8,6 +8,11 @@ require_login();
 
 // Handle database backup before anything else
 if (isset($_GET['action']) && $_GET['action'] === 'backup_db') {
+    $backup_csrf = $_GET['csrf'] ?? '';
+    if (!verify_csrf_token($backup_csrf)) {
+        http_response_code(403);
+        die('Guvenlik dogrulamasi basarisiz oldu (CSRF).');
+    }
     $file = '../data/site.db';
     if (file_exists($file)) {
         header('Content-Description: File Transfer');
@@ -20,7 +25,7 @@ if (isset($_GET['action']) && $_GET['action'] === 'backup_db') {
         readfile($file);
         exit;
     } else {
-        $error_message = 'Veritabanı dosyası bulunamadı.';
+        $error_message = 'Veritabani dosyasi bulunamadi.';
     }
 }
 
@@ -228,17 +233,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $test_failed = false;
             $test_err = '';
             $test_pdo = null;
+
             if ($db_type === 'mysql' || ($db_type === 'sqlite' && $migrate_mysql_to_sqlite)) {
-                try {
-                    $dsn = "mysql:host={$mysql_host};dbname={$mysql_db};charset=utf8mb4";
-                    $test_pdo = new PDO($dsn, $mysql_user, $mysql_pass, [
-                        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-                        PDO::ATTR_TIMEOUT => 3,
-                    ]);
-                    $test_pdo->exec("SET NAMES 'utf8mb4' COLLATE 'utf8mb4_unicode_ci'");
-                } catch (PDOException $e) {
+                if (!preg_match('/^[a-zA-Z0-9_-]+$/', $mysql_db)) {
                     $test_failed = true;
-                    $test_err = $e->getMessage();
+                    $test_err = 'Gecersiz MySQL veritabani adi formati. Sadece alfanumerik ve alt cizgi karakterleri kullanilabilir.';
+                } else {
+                    try {
+                        $dsn = "mysql:host={$mysql_host};dbname={$mysql_db};charset=utf8mb4";
+                        $test_pdo = new PDO($dsn, $mysql_user, $mysql_pass, [
+                            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                            PDO::ATTR_TIMEOUT => 3,
+                        ]);
+                        $test_pdo->exec("SET NAMES 'utf8mb4' COLLATE 'utf8mb4_unicode_ci'");
+                    } catch (PDOException $e) {
+                        $test_failed = true;
+                        $test_err = $e->getMessage();
+                    }
                 }
             }
 
@@ -805,10 +816,10 @@ $token = generate_csrf_token();
                     </script>
 
                     <div class="card">
-                        <h3>Sistem Bakımı & Yedekleme</h3>
-                        <p style="font-size: 0.9rem; color: var(--text-secondary); margin-bottom: 1.2rem; line-height: 1.5;">Web sitenizin SQLite veritabanı yedeğini tek tıkla indirebilirsiniz. Dosyayı yedekleyerek verilerinizi güvende tutun.</p>
-                        <a href="index.php?action=backup_db" class="btn btn-primary" style="display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; width: 100%;">
-                            💾 Veritabanını Yedekle (.db)
+                        <h3>Sistem Bakimi & Yedekleme</h3>
+                        <p style="font-size: 0.9rem; color: var(--text-secondary); margin-bottom: 1.2rem; line-height: 1.5;">Web sitenizin SQLite veritabani yedegini guvenli sekilde indirebilirsiniz.</p>
+                        <a href="index.php?action=backup_db&csrf=<?php echo escape($token); ?>" class="btn btn-primary" style="display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; width: 100%;">
+                            Veritabanini Yedekle (.db)
                         </a>
                     </div>
                 </div>

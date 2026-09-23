@@ -47,6 +47,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             
             if (empty($title) || empty($institution) || empty($date_range)) {
                 $error_message = 'Başlık, kurum ve tarih alanları zorunludur.';
+            } elseif (!in_array($type, ['edu', 'exp'], true)) {
+                $error_message = 'Gecersiz tur secimi. Egitim veya Deneyim secilmelidir.';
             } else {
                 try {
                     if ($action === 'add') {
@@ -64,34 +66,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         ]);
                         $success_message = 'Zaman çizelgesi öğesi başarıyla eklendi.';
                     } else {
-                        $id = intval($_POST['id']);
-                        $stmt = $pdo->prepare("UPDATE timeline SET type = :type, title = :title, title_en = :title_en, institution = :institution, institution_en = :institution_en, date_range = :date_range, description = :description, description_en = :description_en, display_order = :display_order WHERE id = :id");
-                        $stmt->execute([
-                            'type' => $type,
-                            'title' => $title,
-                            'title_en' => $title_en,
-                            'institution' => $institution,
-                            'institution_en' => $institution_en,
-                            'date_range' => $date_range,
-                            'description' => $description,
-                            'description_en' => $description_en,
-                            'display_order' => $display_order,
-                            'id' => $id
-                        ]);
-                        $success_message = 'Zaman çizelgesi öğesi başarıyla güncellendi.';
+                        $id = intval($_POST['id'] ?? 0);
+                        if ($id <= 0) {
+                            $error_message = 'Gecersiz zaman cizelgesi ID.';
+                        } else {
+                            $stmt = $pdo->prepare("UPDATE timeline SET type = :type, title = :title, title_en = :title_en, institution = :institution, institution_en = :institution_en, date_range = :date_range, description = :description, description_en = :description_en, display_order = :display_order WHERE id = :id");
+                            $stmt->execute([
+                                'type' => $type,
+                                'title' => $title,
+                                'title_en' => $title_en,
+                                'institution' => $institution,
+                                'institution_en' => $institution_en,
+                                'date_range' => $date_range,
+                                'description' => $description,
+                                'description_en' => $description_en,
+                                'display_order' => $display_order,
+                                'id' => $id
+                            ]);
+                            $success_message = 'Zaman çizelgesi öğesi başarıyla güncellendi.';
+                        }
                     }
-                } catch (PDOException $e) {
+                } catch (Throwable $e) {
+                    error_log("Timeline error: " . $e->getMessage());
                     $error_message = 'Hata: ' . $e->getMessage();
                 }
             }
         } elseif ($action === 'delete') {
-            $id = intval($_POST['id']);
-            try {
-                $stmt = $pdo->prepare("DELETE FROM timeline WHERE id = :id");
-                $stmt->execute(['id' => $id]);
-                $success_message = 'Zaman çizelgesi öğesi başarıyla silindi.';
-            } catch (PDOException $e) {
-                $error_message = 'Hata: ' . $e->getMessage();
+            $id = intval($_POST['id'] ?? 0);
+            if ($id <= 0) {
+                $error_message = 'Gecersiz zaman cizelgesi ID.';
+            } else {
+                try {
+                    $stmt = $pdo->prepare("DELETE FROM timeline WHERE id = :id");
+                    $stmt->execute(['id' => $id]);
+                    $success_message = 'Zaman çizelgesi öğesi başarıyla silindi.';
+                } catch (Throwable $e) {
+                    error_log("Timeline delete error: " . $e->getMessage());
+                    $error_message = 'Hata: ' . $e->getMessage();
+                }
             }
         }
     }

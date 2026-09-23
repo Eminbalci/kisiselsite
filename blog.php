@@ -30,15 +30,19 @@ if (!$post && isset($_GET['id'])) {
     $post = $stmt->fetch();
 }
 
-// Redirect to home if post not found
+// Return 404 if post not found
 if (!$post) {
-    header("Location: " . $site_url . "/");
+    http_response_code(404);
+    require __DIR__ . '/404.php';
     exit();
 }
 
-// Increase view count
-$stmt = $pdo->prepare("UPDATE blog SET views = views + 1 WHERE id = :id");
-$stmt->execute(['id' => $post['id']]);
+// Increase view count (throttled to once per session on GET requests)
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && !isset($_SESSION['viewed_blog_' . $post['id']])) {
+    $stmt = $pdo->prepare("UPDATE blog SET views = views + 1 WHERE id = :id");
+    $stmt->execute(['id' => $post['id']]);
+    $_SESSION['viewed_blog_' . $post['id']] = true;
+}
 
 $title = ($lang === 'en' && !empty($post['title_en'])) ? $post['title_en'] : $post['title'];
 $content = ($lang === 'en' && !empty($post['content_en'])) ? $post['content_en'] : $post['content'];
@@ -47,26 +51,36 @@ $comment_success = '';
 $comment_error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_comment'])) {
-    $name = trim($_POST['name'] ?? '');
-    $email = trim($_POST['email'] ?? '');
-    $comment = trim($_POST['comment'] ?? '');
-    
-    if (empty($name) || empty($email) || empty($comment)) {
-        $comment_error = __('Lütfen tüm alanları doldurun.', 'Please fill in all fields.');
-    } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-        $comment_error = __('Geçersiz e-posta adresi.', 'Invalid email address.');
+    // Honeypot check
+    if (!empty($_POST['website_url'])) {
+        $comment_success = __('Yorumunuz alındı. Onaylandıktan sonra yayınlanacaktır.', 'Your comment has been received. It will be published after approval.');
+    } elseif (!verify_csrf_token($_POST['csrf_token'] ?? '')) {
+        $comment_error = __('Güvenlik doğrulaması başarısız (CSRF). Lütfen sayfayı yenileyip tekrar deneyin.', 'Security verification failed (CSRF). Please refresh and try again.');
     } else {
-        try {
-            $stmt = $pdo->prepare("INSERT INTO blog_comments (post_id, name, email, comment, is_approved) VALUES (:post_id, :name, :email, :comment, 0)");
-            $stmt->execute([
-                'post_id' => $post['id'],
-                'name' => $name,
-                'email' => $email,
-                'comment' => $comment
-            ]);
-            $comment_success = __('Yorumunuz alındı. Onaylandıktan sonra yayınlanacaktır.', 'Your comment has been received. It will be published after approval.');
-        } catch (PDOException $e) {
-            $comment_error = __('Bir veritabanı hatası oluştu: ', 'A database error occurred: ') . $e->getMessage();
+        $name = trim((string)($_POST['name'] ?? ''));
+        $email = trim((string)($_POST['email'] ?? ''));
+        $comment = trim((string)($_POST['comment'] ?? ''));
+        
+        if ($name === '' || $email === '' || $comment === '') {
+            $comment_error = __('Lütfen tüm alanları doldurun.', 'Please fill in all fields.');
+        } elseif (mb_strlen($name) > 100 || mb_strlen($email) > 150 || mb_strlen($comment) > 3000) {
+            $comment_error = __('Girdi izin verilen maksimum karakter sınırını aşıyor.', 'Input exceeds maximum allowed length.');
+        } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $comment_error = __('Geçersiz e-posta adresi.', 'Invalid email address.');
+        } else {
+            try {
+                $stmt = $pdo->prepare("INSERT INTO blog_comments (post_id, name, email, comment, is_approved) VALUES (:post_id, :name, :email, :comment, 0)");
+                $stmt->execute([
+                    'post_id' => $post['id'],
+                    'name' => $name,
+                    'email' => $email,
+                    'comment' => $comment
+                ]);
+                $comment_success = __('Yorumunuz alındı. Onaylandıktan sonra yayınlanacaktır.', 'Your comment has been received. It will be published after approval.');
+            } catch (Throwable $e) {
+                error_log("Comment submission error: " . $e->getMessage());
+                $comment_error = __('Yorum kaydedilirken bir hata oluştu. Lütfen daha sonra tekrar deneyiniz.', 'An error occurred while saving your comment. Please try again later.');
+            }
         }
     }
 }
@@ -128,16 +142,16 @@ $comments_list = $stmt_comments->fetchAll();
     <!-- Dynamic Theme Colors -->
     <style>
     :root {
-        --primary: <?php echo escape($settings['theme_color'] ?? '#d97706'); ?>;
-        --primary-glow: <?php echo hex2rgba($settings['theme_color'] ?? '#d97706', 0.35); ?>;
-        --secondary: <?php echo escape($settings['theme_secondary_color'] ?? '#fbbf24'); ?>;
-        --secondary-glow: <?php echo hex2rgba($settings['theme_secondary_color'] ?? '#fbbf24', 0.35); ?>;
+        --primary: <?php echo escape(sanitize_hex_color($settings['theme_color'] ?? '#d97706', '#d97706')); ?>;
+        --primary-glow: <?php echo hex2rgba(sanitize_hex_color($settings['theme_color'] ?? '#d97706', '#d97706'), 0.35); ?>;
+        --secondary: <?php echo escape(sanitize_hex_color($settings['theme_secondary_color'] ?? '#fbbf24', '#fbbf24')); ?>;
+        --secondary-glow: <?php echo hex2rgba(sanitize_hex_color($settings['theme_secondary_color'] ?? '#fbbf24', '#fbbf24'), 0.35); ?>;
     }
     html.light-theme, body.light-theme {
-        --primary: <?php echo escape($settings['theme_color_light'] ?? '#2563eb'); ?>;
-        --primary-glow: <?php echo hex2rgba($settings['theme_color_light'] ?? '#2563eb', 0.35); ?>;
-        --secondary: <?php echo escape($settings['theme_secondary_color_light'] ?? '#60a5fa'); ?>;
-        --secondary-glow: <?php echo hex2rgba($settings['theme_secondary_color_light'] ?? '#60a5fa', 0.35); ?>;
+        --primary: <?php echo escape(sanitize_hex_color($settings['theme_color_light'] ?? '#2563eb', '#2563eb')); ?>;
+        --primary-glow: <?php echo hex2rgba(sanitize_hex_color($settings['theme_color_light'] ?? '#2563eb', '#2563eb'), 0.35); ?>;
+        --secondary: <?php echo escape(sanitize_hex_color($settings['theme_secondary_color_light'] ?? '#60a5fa', '#60a5fa')); ?>;
+        --secondary-glow: <?php echo hex2rgba(sanitize_hex_color($settings['theme_secondary_color_light'] ?? '#60a5fa', '#60a5fa'), 0.35); ?>;
     }
     .markdown-body {
         box-sizing: border-box;
@@ -473,20 +487,24 @@ $comments_list = $stmt_comments->fetchAll();
                 <div class="comment-form-container">
                     <h3 class="comment-form-title"><?php echo __('Yorum Yapın', 'Leave a Comment'); ?></h3>
                     <form action="" method="POST">
+                        <input type="hidden" name="csrf_token" value="<?php echo escape(generate_csrf_token()); ?>">
+                        <div style="display:none;" aria-hidden="true">
+                            <input type="text" name="website_url" tabindex="-1" autocomplete="off">
+                        </div>
                         <div class="comment-form-grid">
                             <div class="comment-input-group">
                                 <label for="c_name"><?php echo __('Ad Soyad', 'Name'); ?> *</label>
-                                <input type="text" id="c_name" name="name" required placeholder="<?php echo __('Örn: Ahmet Yılmaz', 'e.g. John Doe'); ?>">
+                                <input type="text" id="c_name" name="name" required maxlength="100" placeholder="<?php echo __('Örn: Ahmet Yılmaz', 'e.g. John Doe'); ?>">
                             </div>
                             <div class="comment-input-group">
                                 <label for="c_email"><?php echo __('E-posta', 'Email'); ?> *</label>
-                                <input type="email" id="c_email" name="email" required placeholder="<?php echo __('Örn: ahmet@mail.com', 'e.g. john@mail.com'); ?>">
+                                <input type="email" id="c_email" name="email" required maxlength="150" placeholder="<?php echo __('Örn: ahmet@mail.com', 'e.g. john@mail.com'); ?>">
                                 <small style="color: var(--text-muted); font-size: 0.75rem; margin-top: 3px;"><?php echo __('E-posta adresiniz yayınlanmayacaktır.', 'Your email address will not be published.'); ?></small>
                             </div>
                         </div>
                         <div class="comment-input-group" style="margin-bottom: 20px;">
                             <label for="c_comment"><?php echo __('Yorumunuz', 'Your Comment'); ?> *</label>
-                            <textarea id="c_comment" name="comment" rows="5" required placeholder="<?php echo __('Düşüncelerinizi buraya yazın...', 'Write your thoughts here...'); ?>"></textarea>
+                            <textarea id="c_comment" name="comment" rows="5" required maxlength="3000" placeholder="<?php echo __('Düşüncelerinizi buraya yazın...', 'Write your thoughts here...'); ?>"></textarea>
                         </div>
                         <button type="submit" name="submit_comment" class="btn btn-primary"><?php echo __('Yorum Gönder', 'Submit Comment'); ?></button>
                     </form>
@@ -502,22 +520,22 @@ $comments_list = $stmt_comments->fetchAll();
         </a>
     </footer>
 
-    <!-- Marked.js Markdown Parser -->
+    <!-- Marked.js Markdown Parser and DOMPurify for XSS Protection -->
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.0.6/dist/purify.min.js"></script>
     <script>
         document.addEventListener("DOMContentLoaded", () => {
             const mdSource = document.getElementById('project-markdown-source');
             if (mdSource && typeof marked !== 'undefined') {
                 const contentDiv = document.getElementById('project-rendered-content');
-                // Basic configuration for marked
                 marked.setOptions({
                     breaks: true,
                     gfm: true
                 });
                 
                 let rawText = mdSource.textContent || mdSource.innerText;
-                // Parse and inject markdown
-                contentDiv.innerHTML = marked.parse(rawText);
+                const parsedHtml = marked.parse(rawText);
+                contentDiv.innerHTML = typeof DOMPurify !== 'undefined' ? DOMPurify.sanitize(parsedHtml) : parsedHtml;
             }
         });
     </script>

@@ -4,22 +4,22 @@ Bu dokümanda, portföy web sitesi üzerindeki dosya yükleme limitlerinin (maks
 
 ---
 
-## 📌 Yapılandırma Detayları
+## Yapilandirma Detaylari
 
 Dosya yüklemelerinde varsayılan PHP limitlerinin (genellikle `2M` veya `8M`) aşılması durumunda oluşan yükleme hatalarını önlemek amacıyla aşağıdaki limitler tanımlanmıştır:
 
 | Parametre | Değer | Açıklama |
 | :--- | :--- | :--- |
-| `upload_max_filesize` | `1000M` | Yüklenebilecek maksimum tekil dosya boyutu. |
-| `post_max_size` | `1000M` | Bir POST isteğinde gönderilebilecek toplam maksimum veri boyutu. |
-| `memory_limit` | `1024M` | PHP betiğinin kullanabileceği maksimum bellek miktarı. |
-| `max_execution_time` | `3600` | Betiğin maksimum çalışma süresi (saniye). |
-| `max_input_time` | `3600` | Girdi verilerini çözümleme için maksimum süre (saniye). |
-| `default_socket_timeout`| `3600` | Soket bağlantıları için varsayılan zaman aşımı süresi. |
+| `upload_max_filesize` | `2048M` | Yüklenebilecek maksimum tekil dosya boyutu (2 GB). |
+| `post_max_size` | `2050M` | Bir POST isteğinde gönderilebilecek toplam maksimum veri boyutu (> 2 GB). |
+| `memory_limit` | `2560M` | PHP betiğinin kullanabileceği maksimum bellek miktarı (2.5 GB). |
+| `max_execution_time` | `7200` | Betiğin maksimum çalışma süresi (2 saat / 7200 saniye). |
+| `max_input_time` | `7200` | Girdi verilerini çözümleme için maksimum süre (2 saat / 7200 saniye). |
+| `default_socket_timeout`| `7200` | Soket bağlantıları için varsayılan zaman aşımı süresi (7200 saniye). |
 
 ---
 
-## 🛠️ Sunucu Ortamına Göre Yapılandırma Dosyaları
+## Sunucu Ortamina Gore Yapilandirma Dosyalari
 
 Sunucu türleri ve PHP çalışma modlarının (mod_php, CGI, FastCGI, PHP-FPM) farklılık göstermesi sebebiyle, yapılandırma 4 farklı düzeyde uygulanmıştır:
 
@@ -50,8 +50,9 @@ PHP-FPM kullanan modern sunucularda `.user.ini` dosyaları okunur. Admin dizinin
 
 ---
 
-## ⚠️ Dikkat Edilmesi Gerekenler ve Olası Sorunlar (Edge Cases)
+## Dikkat Edilmesi Gerekenler ve Olasi Sorunlar (Edge Cases)
 
 * **`.user.ini` Önbellek Süresi:** Sunucular `.user.ini` dosyasındaki değişiklikleri anında algılamayabilir. PHP varsayılan olarak bu dosyaları 5 dakikada bir (300 saniye) kontrol eder. Değişikliklerin yansıması için birkaç dakika beklemeniz gerekebilir.
 * **cPanel Arayüz Overwrite:** Bazı hosting firmaları `.htaccess` veya `.user.ini` üzerinden limit değiştirilmesini engeller. Bu durumda cPanel ana sayfanızdan **Select PHP Version** -> **Options** sekmesine giderek `upload_max_filesize` ve `post_max_size` değerlerini elle yükseltmeniz gerekmektedir.
 * **Güvenlik / CSRF:** Dosya boyutu limitini aşan yüklemelerde PHP, tüm POST ve FILES verilerini sıfırlar. Bu durum, CSRF token doğrulamasının da başarısız olmasına sebep olabilir. Sistem bu durumu algılayarak kullanıcıya özel limit aşım uyarısı vermektedir.
+

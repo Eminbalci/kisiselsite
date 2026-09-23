@@ -1,72 +1,103 @@
-# Yetkilendirme ve Güvenlik Dokümantasyonu (Authentication & Security)
+# Yetkilendirme ve Guvenlik Dokumantasyonu (Authentication & Security)
 
-Bu doküman, kişisel portföy web sitesinin yönetim paneli ve genel güvenliğini sağlayan mekanizmaları, fonksiyon detaylarını, parametreleri, dönüş değerlerini ve olası hata/sınır durumlarını (edge cases) içerir.
-
----
-
-## 🔒 Oturum Güvenliği ve Yetkilendirme (`includes/auth.php`)
-
-### 1. Oturum Başlatma ve Çerez Yapılandırması
-PHP oturumu başlatılmadan önce çerez parametreleri güvenli hale getirilir:
-* **`session.cookie_httponly = 1`**: Çerezlerin Javascript (XSS) ile okunmasını engeller.
-* **`session.use_only_cookies = 1`**: Oturum kimliklerinin (Session ID) sadece çerezler üzerinden iletilmesini zorunlu kılar.
-* **`secure`**: HTTPS bağlantısı varsa `true` olarak ayarlanır, böylece çerezler sadece şifreli kanallardan gönderilir.
-* **`samesite = 'Strict'`**: CSRF (Cross-Site Request Forgery) saldırılarını tamamen engellemek için tarayıcılar arası isteklerde çerez gönderimini kısıtlar.
+Bu dokuman, kisisel portfoy web sitesinin yonetim paneli ve genel guvenligini saglayan mekanizmalari, fonksiyon detaylarini, parametreleri, donus degerlerini ve sinir durumlarini (edge cases) icerir.
 
 ---
 
-### 2. Oturum Güvenliği Fonksiyonları
+## Oturum Guvenligi ve Yetkilendirme (includes/auth.php)
 
-#### `is_logged_in()`
-Kullanıcının sisteme giriş yapıp yapmadığını doğrular.
-
-* **Parametreler:** Yok.
-* **Dönüş Değeri (`bool`):**
-  * `true`: Kullanıcı geçerli bir admin oturumuna sahip.
-  * `false`: Oturum açılmamış.
-* **Sınır Durumlar (Edge Cases):**
-  * Oturum parametreleri bozulmuş veya temizlenmişse doğrudan `false` döner.
-
-#### `require_login()`
-Yönetim panelindeki sayfalara yetkisiz erişimi engeller. Kullanıcı giriş yapmamışsa otomatik olarak giriş sayfasına yönlendirir.
-
-* **Parametreler:** Yok.
-* **Dönüş Değeri (`void`):** Değer döndürmez, yönlendirme yaparak betik çalışmasını sonlandırır (`exit`).
-* **Sınır Durumlar (Edge Cases):**
-  * Eğer `login.php` gibi bir sayfada çağrılırsa sonsuz yönlendirme döngüsüne neden olabilir. Bu yüzden sadece yetkilendirme gerektiren sayfalarda çağrılmalıdır.
+### 1. Oturum Baslatma ve Cerez Yapilandirmasi (`init_session()`)
+PHP oturumu baslatilmadan once cerez parametreleri guvenli hale getirilir:
+* **session.use_strict_mode = 1**: Sunucu tarafindan baslatilmamis oturum kimliklerini reddeder ve oturum sabitleme (Session Fixation) saldirilarini engeller.
+* **session.cookie_httponly = 1**: Cerezlerin Javascript (XSS) ile okunmasini engeller.
+* **session.use_only_cookies = 1**: Oturum kimliklerinin (Session ID) yalnizca cerezler uzerinden iletilmesini zorunlu kilar.
+* **secure**: HTTPS baglantisi varsa true olarak ayarlanir; cerezler sadece TLS sifreli kanallardan gonderilir.
+* **samesite = 'Strict'**: Tarayicilar arasi isteklerde cerez gonderimini engelleyerek CSRF saldirilarini durdurur.
 
 ---
 
-### 3. Session Hijacking (Oturum Çalma) Koruması
-Oturum açıldığında, kullanıcının IP adresi ve User Agent bilgisi birleştirilerek MD5 özeti (`$_SESSION['user_fingerprint']`) oluşturulur.
-* Her istekte bu özet yeniden hesaplanır ve mevcut oturumdaki parmak iziyle karşılaştırılır.
-* **Eşleşmeme Durumunda:** Oturum yok edilir (`session_destroy`), kullanıcı `login.php?error=session_invalid` adresine yönlendirilir.
+### 2. Oturum Guvenligi Fonksiyonlari
+
+#### `is_logged_in(): bool`
+Kullanicinin gecerli bir yonetici oturumuna sahip olup olmadigini dogrular.
+
+* Parametreler: Yok.
+* Donus Degeri (`bool`):
+  * `true`: Kullanici aktif ve dogrulanmis bir admin oturumuna sahip.
+  * `false`: Oturum acilmamis veya gecersiz.
+* Sinir Durumlari (Edge Cases):
+  * `$_SESSION['admin_logged_in']` degeri boolean `true` olmadigi tum durumlarda `false` doner.
+
+#### `require_login(): void`
+Yonetim panelindeki dosyalara yetkisiz erisimi engeller. Kullanici oturum acmamis ise login.php sayfasina yonlendirir.
+
+* Parametreler: Yok.
+* Donus Degeri (`void`): Deger dondurmez, HTTP 302 yonlendirmesi yaparak script calismasini sonlandirir (`exit`).
+* Sinir Durumlari (Edge Cases):
+  * `login.php` icerisinde cagrilmamalidir, aksi halde sonsuz dongu olusur.
 
 ---
 
-### 4. Oturum Zaman Aşımı (Session Expiration)
-Kullanıcının son aktivite zamanı `$_SESSION['last_activity']` değişkeninde saklanır.
-* **Limit:** 30 Dakika (1800 Saniye) boyunca herhangi bir istek atılmazsa oturum otomatik olarak sonlandırılır.
-* Kullanıcı `login.php?error=session_timeout` adresine yönlendirilir.
+### 3. Session Hijacking (Oturum Calma) Korumasi
+Oturum acildiginda, istemcinin IP alt agi (IPv4 /16 veya IPv6 on eki) ve User Agent bilgisi SHA-256 ozeti ile birlestirilerek oturum parmak izi olusturulur:
+* Her istekte bu ozet yeniden hesaplanir ve `hash_equals()` fonksiyonu kullanilarak zaman guvenli sekilde karsilastirilir.
+* Mobil baglantilarda IP adresinin son hanelerinin degismesi durumunda oturumun haksiz yere dusmesini onlemek icin IP adresi subnet duzeyinde maskelenir.
+* Eslesmeme Durumunda: Oturum derhal yok edilir (`session_destroy`), cerezler temizlenir ve kullanici `login.php?error=session_invalid` adresine yonlendirilir.
 
 ---
 
-## 🛡️ CSRF Koruması (Cross-Site Request Forgery)
+### 4. Oturum Zaman Asimi (Session Expiration)
+Kullanicinin son aktivite zamani `$_SESSION['last_activity']` degiskeninde saklanir.
+* Limit: 30 Dakika (1800 saniye) boyunca hicbir istek gelmezse oturum sonlandirilir.
+* Kullanici `login.php?error=session_timeout` adresine yonlendirilir.
 
-#### `generate_csrf_token()`
-Oturuma özel benzersiz, rastgele bir CSRF doğrulama anahtarı üretir.
+---
 
-* **Parametreler:** Yok.
-* **Dönüş Değeri (`string`):** 64 karakterli, hexadecimal CSRF tokenı.
-* **Sınır Durumlar (Edge Cases):**
-  * `random_bytes` fonksiyonunun sistemde bulunmaması veya güvenli rastgele veri üretememesi durumunda PHP `Exception` fırlatır.
+### 5. Kalici IP Tabanli Brute Force / Hiz Sinirlamasi
 
-#### `verify_csrf_token($token)`
-Form gönderimlerinde gelen CSRF tokenını oturumdaki token ile karşılaştırır.
+#### `check_login_rate_limit(PDO $pdo, string $ip, int $max_attempts = 5, int $lockout_seconds = 900): array`
+Kullanicinin IP adresinden yapilan basarisiz giris denemelerini veritabani tablosu (`login_attempts`) uzerinden denetler. Oturum cerezini silerek yapilan atlatmalari (bypass) onler.
 
-* **Parametreler:**
-  * `$token` (`string`): İstekle birlikte gönderilen token değeri.
-* **Dönüş Değeri (`bool`):**
-  * `true`: Tokenlar eşleşiyor ve istek güvenli.
-  * `false`: Tokenlar eşleşmiyor ya da oturumda token tanımlı değil.
-* **Zaman Güvenli Karşılaştırma:** Karşılaştırma işlemi `hash_equals` fonksiyonu kullanılarak yapılır. Bu sayede "Timing Attack" (Zamanlama Saldırıları) engellenir.
+* Parametreler:
+  * `$pdo` (`PDO`): Veritabani baglanti nesnesi.
+  * `$ip` (`string`): Istemci IP adresi.
+  * `$max_attempts` (`int`): Izin verilen maksimum basarisiz deneme sayisi (varsayilan: 5).
+  * `$lockout_seconds` (`int`): Askıya alma suresi (varsayilan: 900 saniye / 15 dakika).
+* Donus Degeri (`array`):
+  * `allowed` (`bool`): Istek izinli ise `true`, engellendi ise `false`.
+  * `retry_after` (`int`): Engellemenin kalkmasina kalan saniye.
+  * `remaining` (`int`): Kalan deneme hakki.
+
+#### `record_login_attempt(PDO $pdo, string $ip, bool $success, string $username = ''): void`
+Yapilan basarili ya da basarisiz giris denemesini veritabanina kaydeder. Giris basarili oldugunda o IP adresine ait onceki basarisiz deneme kayitlarini temizler.
+
+* Parametreler:
+  * `$pdo` (`PDO`): Veritabani baglanti nesnesi.
+  * `$ip` (`string`): Istemci IP adresi.
+  * `$success` (`bool`): Giris basarili mi?
+  * `$username` (`string`): Denenen kullanici adi.
+
+---
+
+## CSRF Korumasi (Cross-Site Request Forgery)
+
+#### `generate_csrf_token(): string`
+Kriptografik olarak guvenli rastgele baytlar (`random_bytes(32)`) ureterek oturuma ozel 64 karakterli hexadecimal CSRF dogrulama anahtari olusturur.
+
+* Parametreler: Yok.
+* Donus Degeri (`string`): 64 karakterli CSRF belirteci.
+
+#### `verify_csrf_token(mixed $token): bool`
+Form veya API istekleri ile gonderilen CSRF belirtecini oturumdaki anahtarla zaman guvenli sekilde dogrular.
+
+* Parametreler:
+  * `$token` (`mixed`): Dogrulanacak belirtec.
+* Donus Degeri (`bool`):
+  * `true`: Belirtec gecerli ve eslesiyor.
+  * `false`: Belirtec hatali, bos veya gecersiz tipte.
+* Guvenlik Onlemi: PHP 8 tip hatasi olusmamasi icin `is_string()` kontrolu yapilir ve `hash_equals()` ile timing attack korumasi saglanir.
+
+---
+
+## Guvenli Cikis Korumasi (Logout CSRF)
+`admin/logout.php` adresi artik korumasiz GET istekleriyle oturum sonlandirmaz. Gecerli bir CSRF belirteci (`$_POST['csrf_token']` veya `$_GET['csrf']`) gerektirir. Boylece harici sitelere gomulen gorsel veya baglantilarla yoneticinin oturumunun zorla kapatilmasi engellenir.

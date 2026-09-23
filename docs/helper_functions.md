@@ -1,145 +1,191 @@
-# Yardımcı Fonksiyonlar Dokümantasyonu (Helper Functions)
+# Yardimci Fonksiyonlar Dokumantasyonu (Helper Functions)
 
-Bu doküman, `includes/functions.php` dosyasındaki sistem genelinde kullanılan yardımcı (helper) fonksiyonları, bu fonksiyonların parametrelerini, geri dönüş tiplerini, çalışma mantıklarını ve sınır durumlarını belgeler.
+Bu dokuman, [`includes/functions.php`](file:///D:/GitHub/kisiselsite/includes/functions.php) dosyasinda tanimlanan ve sistem genelinde kullanilan yardimci (helper) fonksiyonlarin tip bildirimlerini (`declare(strict_types=1);`), parametrelerini, donus tiplerini, guvenlik mekanizmalarini ve istisnalarini belgeler.
 
 ---
 
-## 🌐 Çoklu Dil ve Çeviri Fonksiyonları
+## Coklu Dil ve Metin Fonksiyonlari
 
-### `get_lang()`
-Kullanıcının aktif dil tercihini (TR/EN) döner ve oturuma kaydeder.
+### `get_lang(): string`
+Kullanicinin secili dil kodunu dondurur ve oturumda saklar.
 
 * **Parametreler:** Yok.
-* **Dönüş Değeri (`string`):** Aktif dil kodu (`'tr'` veya `'en'`).
-* **Çalışma Mantığı:** URL parametresinde `?lang=en` veya `?lang=tr` tanımlıysa oturum dilini günceller. Tanımlı değilse varsayılan olarak `'tr'` veya oturumdaki mevcut dili döner.
+* **Donus Tipi:** `string` (`'tr'` veya `'en'`).
+* **Calisma Mantigi:** `$_GET['lang']` degeri `'tr'` veya `'en'` ise `$_SESSION['lang']` guncellenir. Belirtilmemisse oturumdaki deger veya varsayilan olarak `'tr'` doner.
 
 ---
 
-### `__($tr_text, $en_text)`
-Aktif dile göre Türkçe veya İngilizce metni seçerek ekrana yazdırır.
+### `__(string $tr_text, string $en_text): string`
+Aktif dile bagli olarak dinamik dildeki metni secer.
 
 * **Parametreler:**
-  * `$tr_text` (`string`): Türkçe metin içeriği.
-  * `$en_text` (`string`): İngilizce metin içeriği.
-* **Dönüş Değeri (`string`):** Aktif dil `'en'` ise İngilizce metni (boş değilse), aksi halde Türkçe metni döner.
+  * `$tr_text` (`string`): Turkce metin icerigi.
+  * `$en_text` (`string`): Ingilizce metin icerigi.
+* **Donus Tipi:** `string` (Aktif dil `'en'` ve `$en_text` bos degilse `$en_text`, aksi halde `$tr_text`).
 
 ---
 
-### `get_setting_lang($settings, $key)`
-Dinamik ayarlar dizisi (`$settings`) içerisinden aktif dile uygun olan değeri döndürür.
+### `get_setting_lang(array $settings, string $key): string`
+Dinamik ayarlar dizisi (`$settings`) icinden aktif dile uygun olan degeri ceker.
 
 * **Parametreler:**
-  * `$settings` (`array`): Ayarlar anahtar-değer dizisi.
-  * `$key` (`string`): İstenen ayarın Türkçe anahtarı (örn: `'about_text'`).
-* **Dönüş Değeri (`string`):** Aktif dile uygun olan ayar değeri (örn: `'about_text_en'` veya `'about_text'`).
+  * `$settings` (`array<string, mixed>`): Ayarlar dizisi.
+  * `$key` (`string`): Ayar anahtari (orn: `'about_text'`).
+* **Donus Tipi:** `string` (Ingilizce aktif ve `$settings[$key . '_en']` dolu ise o deger, aksi halde `$settings[$key]` degeri).
 
 ---
 
-### `auto_translate($text, $source = 'tr', $target = 'en')`
-Google Translate ücretsiz web API'sini kullanarak verilen Türkçe metni otomatik olarak İngilizceye çevirir.
+### `auto_translate(string $text, string $source = 'tr', string $target = 'en'): string`
+Google Translate ucretsiz web uc noktasini kullanarak metni otomatik cevirir.
 
 * **Parametreler:**
-  * `$text` (`string`): Çevrilecek metin.
-  * `$source` (`string`): Kaynak dil kodu (Varsayılan: `'tr'`).
-  * `$target` (`string`): Hedef dil kodu (Varsayılan: `'en'`).
-* **Dönüş Değeri (`string`):** Çevrilmiş metin. Hata durumunda boş string (`''`) döner.
-* **Çalışma Mantığı:**
-  1. Öncelikle sistemde `cURL` kütüphanesinin aktif olup olmadığını kontrol eder. Aktif ise cURL isteği atar.
-  2. cURL aktif değilse, `allow_url_fopen` seçeneğinin açık olması şartıyla `file_get_contents` üzerinden veri çeker.
-  3. Alınan JSON yanıtını çözümler ve tüm segmentleri birleştirerek çevrilmiş metni oluşturur.
-* **Edge Cases (Sınır Durumlar):**
-  * Çevrimiçi API erişimi olmadığında veya Google Translate geçici olarak istekleri engellediğinde boş değer döner.
-  * Çok uzun metinlerde API sorgu limiti veya URL karakter limiti aşılabilir.
+  * `$text` (`string`): Cevrilecek ham metin.
+  * `$source` (`string`): Kaynak dil kodu (Varsayilan: `'tr'`).
+  * `$target` (`string`): Hedef dil kodu (Varsayilan: `'en'`).
+* **Donus Tipi:** `string` (Cevrilmis metin. Hata veya bosluk durumunda `''`).
+* **Guvenlik ve TLS:** cURL uzerinde `CURLOPT_SSL_VERIFYPEER = true` ve `CURLOPT_SSL_VERIFYHOST = 2` zorunlu tutulur; akis baglami (stream context) uzerinde de eş sertifika dogrulamasi aciktir.
+* **Edge Cases:** API ag kesintisi veya erisim engeli yasadiginda bos string dondurur; istisna firlatmaz.
 
 ---
 
-## 📈 İstatistik Sayaçları
+## Guvenlik ve Sanitizasyon Fonksiyonlari
 
-### `log_page_view($pdo)`
-Günlük tekil ziyaretçi ve toplam sayfa görüntülenme istatistiklerini SQLite/MySQL veritabanına kaydeder.
+### `escape(?string $text): string`
+HTML cikti kodlamasi yaparak XSS (Cross-Site Scripting) saldirilarini onler.
 
 * **Parametreler:**
-  * `$pdo` (`PDO`): Aktif veritabanı bağlantı nesnesi.
-* **Dönüş Değeri (`void`):** Değer döndürmez.
-* **Çalışma Mantığı:**
-  * Ziyaretçinin o günkü ilk ziyareti ise `$_SESSION['visited_today_YYYY-MM-DD']` değeri tanımlanarak `unique_visitors` sayacı 1 artırılır.
-  * Ziyaretçinin sonraki sayfa geçişlerinde sadece `page_views` sayacı artırılmaya devam eder.
+  * `$text` (`?string`): Ekrana basilacak ham metin. `null` kabul edilir.
+* **Donus Tipi:** `string` (`htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')`).
+* **Edge Cases:** `$text` null ise dogrudan `''` dondurur.
 
 ---
 
-## 🔒 Güvenli Dosya ve Görsel Yükleme
-
-### `sanitize_filename($filename)`
-Dosya adlarındaki Türkçe karakterleri İngilizceye çevirir ve zararlı olabilecek özel karakterleri temizleyerek dosya adını güvenli hale getirir.
+### `sanitize_url(?string $url): string`
+Dis baglanti URL adreslerini dogrular; `javascript:`, `data:`, `vbscript:` protokol tabanli XSS saldirilarini engeller.
 
 * **Parametreler:**
-  * `$filename` (`string`): Orijinal dosya adı (uzantısı dahil).
-* **Dönüş Değeri (`string`):** Temizlenmiş, web uyumlu dosya adı.
-* **Edge Cases (Sınır Durumlar):**
-  * Dosya adı tamamen geçersiz karakterlerden oluşuyorsa rastgele bir isim üretir (örn: `file_4b8f1a2c.jpg`).
+  * `$url` (`?string`): Dogrulanacak URL adresi.
+* **Donus Tipi:** `string` (Sadece gecerli bir `http` veya `https` protokolu tasiyan URL ise metni dondurur; aksi halde `''`).
+* **Edge Cases:** Bos veya gecersiz URI semalarinda guvenlik amaciyla bos metin doner.
 
 ---
 
-### `get_unique_filename($target_dir, $filename)`
-Hedef klasörde aynı isimde bir dosya varsa, dosya adının sonuna sayı ekleyerek benzersiz bir dosya adı üretir (örn: `resim-1.jpg`).
+### `sanitize_hex_color(?string $color, string $default = '#2563eb'): string`
+Kullanici tarafindan yonetim panelinden belirlenen CSS renk kodunu dogrulayarak CSS enjeksiyonu ve XSS saldirilarini engeller.
 
 * **Parametreler:**
-  * `$target_dir` (`string`): Dosyanın yükleneceği klasör yolu.
-  * `$filename` (`string`): Güvenli hale getirilmek istenen dosya adı.
-* **Dönüş Değeri (`string`):** Çakışmayan, benzersiz dosya adı.
+  * `$color` (`?string`): Dogrulanacak hex renk degeri (orn: `#2563eb` veya `#fff`).
+  * `$default` (`string`): Gecersizlik durumunda donulecek guvenli renk (Varsayilan: `'#2563eb'`).
+* **Donus Tipi:** `string` (`^#[0-9a-fA-F]{3,6}$` regex kontrolunden gecen hex degeri veya `$default`).
 
 ---
 
-### `handle_image_upload($file, $target_dir = '../uploads/')`
-Yüklenen görselleri MIME tipi doğrulaması yaparak güvenli bir şekilde sunucuya kaydeder.
+### `sanitize_filename(string $filename): string`
+Yuklenen dosya adlarindaki Turkce karakterleri normalize eder, tehlikeli karakterleri temizler ve dizin atlama (directory traversal) saldirilarini onler.
 
 * **Parametreler:**
-  * `$file` (`array`): `$_FILES['input_name']` dizisi.
-  * `$target_dir` (`string`): Yüklenecek hedef klasör (Varsayılan: `'../uploads/'`).
-* **Dönüş Değeri (`string`):** Yüklenen yeni dosyanın adı.
-* **İstisnalar (Exceptions):**
-  * Yükleme sırasında hata oluşursa (`UPLOAD_ERR_OK` değilse), MIME tipi desteklenmeyen bir biçimse veya dosya taşınamazsa `Exception` fırlatır.
-* **Güvenlik Detayı:** Sadece `JPG`, `PNG`, `GIF` ve `WEBP` formatlarına izin verilir. MIME tipi tespiti için öncelikle tarayıcıya güvenmeyen `finfo` kütüphanesi kullanılır.
+  * `$filename` (`string`): Orijinal dosya adi.
+* **Donus Tipi:** `string` (Alfanumerik, tire ve alt cizgiden olusan guvenli dosya adi).
+* **Edge Cases:** Dosya adi gecersiz karakterlerden dolayi tamamen bosalirsa `file_[rastgele_hex].[uzanti]` uretir.
 
 ---
 
-### `handle_file_upload($file, $target_dir = '../uploads/')`
-Zararlı kod yürütülmesini engellemek için tehlikeli uzantıları engelleyerek genel dosya yüklemelerini yönetir.
+### `get_unique_filename(string $target_dir, string $filename): string`
+Hedef yukleme dizininde ayni isimde dosya varsa sonuna otomatik sayac ekleyerek benzersiz bir dosya yolu olusturur.
 
 * **Parametreler:**
-  * `$file` (`array`): `$_FILES['input_name']` dizisi.
-  * `$target_dir` (`string`): Yüklenecek hedef klasör.
-* **Dönüş Değeri (`string`):** Yüklenen yeni dosyanın adı.
-* **Güvenlik Detayı:** `.php`, `.phtml`, `.cgi`, `.pl`, `.py`, `.bat`, `.sh`, `.cmd`, `.js` ve `.htaccess` gibi sunucuda kod çalıştırabilecek tüm tehlikeli uzantılar **kesinlikle engellenir**.
+  * `$target_dir` (`string`): Hedef klasor yolu.
+  * `$filename` (`string`): Dosya adi.
+* **Donus Tipi:** `string` (Cakismayan dosya adi, orn: `proje-1.jpg`).
 
 ---
 
-### `handle_favicon_upload($file, $target_dir = '../uploads/')`
-Site favicon yükleme işlemlerini yönetir. Mevcut tüm favicon dosyalarını temizleyerek çakışmayı önler.
+### `safe_delete_upload(?string $filename, string $base_dir = '../uploads/'): bool`
+Yuklenmis dosyalari sunucudan silerken dizin atlama (path traversal) saldirilarini engeller.
 
 * **Parametreler:**
-  * `$file` (`array`): `$_FILES['favicon']` dizisi.
-* **Dönüş Değeri (`string`):** `'favicon.ico'` vb. yeni favicon adı.
+  * `$filename` (`?string`): Silinmek istenen dosya adi (veritabanindan gelen deger).
+  * `$base_dir` (`string`): Kok yukleme dizini (Varsayilan: `'../uploads/'`).
+* **Donus Tipi:** `bool` (Dosya basariyla dogrulanip silindiyse `true`, aksi halde `false`).
+* **Guvenlik Mekanizmasi:** `basename()` ile girdi yalitim yapildiktan sonra `realpath()` ile mutlak hedef dizin cozulur ve `strpos()` ile hedefin kok `$base_dir` icinde kaldigi matematiksel olarak dogrulanir. Kok dizin disina cikma girisimleri aninda `false` doner.
 
 ---
 
-## 📝 Metin ve Renk Yardımcıları
+## Dosya ve Medya Yukleme Yonetimi
 
-### `slugify($text)`
-Bir başlık metnini URL dostu benzersiz bir slug haline getirir (örn: "Yeni Blog Yazısı" -> "yeni-blog-yazisi").
+### `handle_image_upload(array $file, string $target_dir = '../uploads/'): string`
+Resim yuklemelerini guvenli sekilde MIME tipi dogrulamasi yaparak gerceklestirir.
 
 * **Parametreler:**
-  * `$text` (`string`): Sluglaştırılacak metin.
-* **Dönüş Değeri (`string`):** URL uyumlu küçük harfli metin.
+  * `$file` (`array<string, mixed>`): `$_FILES['input_name']` dizisi.
+  * `$target_dir` (`string`): Hedef dizin.
+* **Donus Tipi:** `string` (Kaydedilen dosya adi).
+* **Istisnalar (Exceptions):** `finfo` yuklu degilse, yukleme hatasi olustuysa veya MIME tipi `image/jpeg`, `image/png`, `image/gif`, `image/webp` disindaysa `Exception` firlatir.
 
 ---
 
-### `hex2rgba($hex, $opacity)`
-Hex renk kodunu (örn: `#2563eb`) CSS uyumlu `rgba(r, g, b, a)` formatına dönüştürür.
+### `handle_file_upload(array $file, string $target_dir = '../uploads/'): string`
+Proje ek dosyalari (dokuman, arsiv vb.) yuklemelerini siki izin listesi (strict allowlist) ile yonetir.
+
+* **Parametreler:**
+  * `$file` (`array<string, mixed>`): `$_FILES['input_name']` dizisi.
+  * `$target_dir` (`string`): Hedef dizin.
+* **Donus Tipi:** `string` (Kaydedilen dosya adi).
+* **Izin Verilen Uzantilar (Allowlist):** `pdf`, `zip`, `rar`, `7z`, `tar`, `gz`, `doc`, `docx`, `xls`, `xlsx`, `ppt`, `pptx`, `txt`, `csv`, `apk`, `exe`, `dmg`, `deb`, `rpm`, `jpg`, `jpeg`, `png`, `webp`, `mp4`, `mp3`.
+* **Yasakli Uzantilar (Denylist):** `php*`, `phtml`, `phar`, `shtml`, `cgi`, `pl`, `py`, `sh`, `bash`, `cmd`, `bat`, `js`, `html`, `htm`, `svg`, `svgz`, `htaccess`, `ini`, `env` vb.
+* **Istisnalar (Exceptions):** Izin listesi disindaki tum dosyalarda veya calistirilabilir script yukleme denemelerinde `Exception` firlatir.
+
+---
+
+### `handle_favicon_upload(array $file, string $target_dir = '../uploads/'): string`
+Site favicon guncellemelerini yonetir; eski faviconlari temizler.
+
+* **Parametreler:**
+  * `$file` (`array<string, mixed>`): `$_FILES['favicon']` dizisi.
+  * `$target_dir` (`string`): Hedef dizin.
+* **Donus Tipi:** `string` (`'favicon.ico'`, `'favicon.png'` vb.).
+* **Guvenlik:** SVG dosyalari icerdikleri JavaScript ve XML enjeksiyon riskleri (Stored XSS) sebebiyle engellenmistir; yalnizca raster formatlara (`ico`, `png`, `jpg`, `webp`) izin verilir.
+
+---
+
+## Veritabani ve Sistem Yardimcilari
+
+### `get_settings(PDO $pdo): array`
+Sistem genel ayarlarini veritabanindan tek sorguda okuyup iliskisel diziye yukler.
+
+* **Parametreler:**
+  * `$pdo` (`PDO`): Aktif veritabani baglantisi.
+* **Donus Tipi:** `array<string, string>` (Ayar anahtari => degeri ciftleri).
+
+---
+
+### `log_page_view(PDO $pdo): void`
+Gunluk toplam ve tekil sayfa goruntulenme istatistiklerini parameterized sorgularla kaydeder.
+
+* **Parametreler:**
+  * `$pdo` (`PDO`): Aktif veritabani baglantisi.
+* **Donus Tipi:** `void`.
+
+---
+
+### `slugify(string $text): string`
+Metinleri URL dostu benzersiz slug haline donusturur.
+
+* **Parametreler:**
+  * `$text` (`string`): Girdi metni.
+* **Donus Tipi:** `string` (Kucuk harfli, Turkce karakterlerden arindirilmis slug metni).
+
+---
+
+### `hex2rgba(string $hex, float $opacity): string`
+Hex renk kodunu CSS uyumlu `rgba(...)` formatina donusturur.
 
 * **Parametreler:**
   * `$hex` (`string`): Hex renk kodu.
-  * `$opacity` (`float`): Opaklık derecesi (`0.0` - `1.0` arası).
-* **Dönüş Değeri (`string`):** `rgba(...)` CSS renk kodu.
-* **Edge Cases (Sınır Durumlar):**
-  * Hem 3 karakterli (örn: `#fff`) hem de 6 karakterli (örn: `#ffffff`) hex kodlarını destekler.
+  * `$opacity` (`float`): Opaklik katsayisi (`0.0` - `1.0`).
+* **Donus Tipi:** `string` (`rgba(r, g, b, a)`).
+
+---
+
+### `mb_strimwidth(string $str, int $start, int $width, string $trimmarker = '', ?string $encoding = 'UTF-8'): string`
+Sunucuda `mbstring` eklentisi bulunmadigi durumlarda sistemin calismasini surduren polyfill fonksiyonudur. Metni cok baytli karakter guvenligi ile belirtilen genislige kirpar.

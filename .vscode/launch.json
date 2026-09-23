@@ -1,0 +1,45 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "PHP Web Sitesi (Chrome)",
+            "type": "chrome",
+            "request": "launch",
+            "url": "http://127.0.0.1:8080",
+            "webRoot": "${workspaceFolder}",
+            "preLaunchTask": "Start PHP Server"
+        },
+        {
+            "name": "PHP Web Sitesi (Edge)",
+            "type": "msedge",
+            "request": "launch",
+            "url": "http://127.0.0.1:8080",
+            "webRoot": "${workspaceFolder}",
+            "preLaunchTask": "Start PHP Server"
+        },
+        {
+            "name": "PHP Admin Paneli (Chrome)",
+            "type": "chrome",
+            "request": "launch",
+            "url": "http://127.0.0.1:8080/admin",
+            "webRoot": "${workspaceFolder}",
+            "preLaunchTask": "Start PHP Server"
+        },
+        {
+            "name": "PHP Admin Paneli (Edge)",
+            "type": "msedge",
+            "request": "launch",
+            "url": "http://127.0.0.1:8080/admin",
+            "webRoot": "${workspaceFolder}",
+            "preLaunchTask": "Start PHP Server"
+        },
+        {
+            "name": "Gecerli Dosyayi Ac (Chrome)",
+            "type": "chrome",
+            "request": "launch",
+            "url": "http://127.0.0.1:8080/${relativeFile}",
+            "webRoot": "${workspaceFolder}",
+            "preLaunchTask": "Start PHP Server"
+        }
+    ]
+}

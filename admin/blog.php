@@ -92,8 +92,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             if (isset($_FILES['image']) && $_FILES['image']['error'] !== UPLOAD_ERR_NO_FILE) {
                                 $new_image = handle_image_upload($_FILES['image']);
                                 if (!empty($image_path)) {
-                                    $old_image = '../uploads/' . $image_path;
-                                    if (file_exists($old_image)) @unlink($old_image);
+                                    safe_delete_upload($image_path);
                                 }
                                 $image_path = $new_image;
                             }
@@ -110,27 +109,47 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             ]);
                             $success_message = 'Blog yazısı başarıyla güncellendi.';
                         }
-                    } catch (Exception $e) {
-                        $error_message = 'Hata: ' . $e->getMessage();
+                    } catch (Throwable $e) {
+                        error_log("Blog update error: " . $e->getMessage());
+                        $error_message = 'Blog güncellenirken bir hata oluştu: ' . $e->getMessage();
                     }
                 }
             } elseif ($action === 'delete') {
-                $id = intval($_POST['id']);
-                try {
-                    $stmt = $pdo->prepare("SELECT image_path FROM blog WHERE id = :id");
-                    $stmt->execute(['id' => $id]);
-                    $blog = $stmt->fetch();
-                    
-                    if ($blog && !empty($blog['image_path'])) {
-                        $img = '../uploads/' . $blog['image_path'];
-                        if (file_exists($img)) @unlink($img);
+                $id = intval($_POST['id'] ?? 0);
+                if ($id <= 0) {
+                    $error_message = 'Geçersiz blog yazısı ID.';
+                } else {
+                    try {
+                        $stmt = $pdo->prepare("SELECT image_path FROM blog WHERE id = :id");
+                        $stmt->execute(['id' => $id]);
+                        $blog = $stmt->fetch(PDO::FETCH_ASSOC);
+                        
+                        if ($blog) {
+                            $pdo->beginTransaction();
+                            // Delete related comments
+                            $del_c = $pdo->prepare("DELETE FROM blog_comments WHERE post_id = :id");
+                            $del_c->execute(['id' => $id]);
+                            
+                            // Delete blog post
+                            $del_b = $pdo->prepare("DELETE FROM blog WHERE id = :id");
+                            $del_b->execute(['id' => $id]);
+                            $pdo->commit();
+                            
+                            // Safely remove image file after successful database commit
+                            if (!empty($blog['image_path'])) {
+                                safe_delete_upload((string)$blog['image_path']);
+                            }
+                            $success_message = 'Blog yazısı ve ilişkili yorumlar başarıyla silindi.';
+                        } else {
+                            $error_message = 'Silinecek blog yazısı bulunamadı.';
+                        }
+                    } catch (Throwable $e) {
+                        if ($pdo->inTransaction()) {
+                            $pdo->rollBack();
+                        }
+                        error_log("Blog delete error: " . $e->getMessage());
+                        $error_message = 'Blog yazısı silinirken bir hata oluştu.';
                     }
-                    
-                    $stmt = $pdo->prepare("DELETE FROM blog WHERE id = :id");
-                    $stmt->execute(['id' => $id]);
-                    $success_message = 'Blog yazısı başarıyla silindi.';
-                } catch (Exception $e) {
-                    $error_message = 'Hata: ' . $e->getMessage();
                 }
             }
         }

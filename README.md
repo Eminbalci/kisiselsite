@@ -1,46 +1,73 @@
-# 🚀 PHP & SQLite Personal Portfolio
+# PHP & SQLite Personal Portfolio
 
-Modern, dinamik ve yönetim paneline sahip, çoklu dil (TR/EN) ve aydınlık/karanlık tema destekli tam donanımlı kişisel portföy web sitesi.
-
----
-
-## 🌟 Öne Çıkan Özellikler
-
-- **🎨 Modern ve Premium Tasarım:** Glassmorphism etkileri, yumuşak geçişli animasyonlar, özel fontlar (Outfit) ve modern tipografi.
-- **🌗 Aydınlık & Karanlık Tema:** Kullanıcı tercihine göre anında değişebilen, admin panelinden özel renk paletleri (Primary/Secondary) ayarlanabilen modern tema sistemi.
-- **🌐 Çoklu Dil Desteği (TR/EN):** Google Çeviri API entegrasyonu sayesinde admin panelinden girilen Türkçe içerikler otomatik olarak İngilizceye çevrilir (Manuel çeviri de yapılabilir).
-- **📄 Yazdırılabilir CV Desteği:** Özelleştirilmiş ve doğrudan PDF olarak kaydedilebilir/yazdırılabilir TR/EN CV şablonu (`cv.php`).
-- **📸 Resimlerde Lazy Loading:** Web performansını artırmak amacıyla görsellerin tembel yüklenmesi (lazy loading) desteği.
-- **🛠️ Yönetim Paneli (Admin Dashboard):** Sitedeki tüm içerikleri kod bilgisi olmadan yönetme imkanı:
-  - **Genel Ayarlar:** Site başlığı, sosyal medya linkleri, logo yazıları, profil fotoğrafı, favicon yönetimi ve yönetici bilgileri.
-  - **Yetenekler:** Yüzdelik oranlar, kategoriler ve dil bazlı isimler.
-  - **Portföy/Projeler:** Görsel, kategori, detaylı TR/EN açıklama ve GitHub/Canlı linkleri.
-  - **Blog Yönetimi:** Blog gönderileri ekleme, kapak görseli yükleme, TR/EN metin desteği ve ziyaretçi sayaçları.
-  - **Yorum Yönetimi:** Blog yazılarına gelen ziyaretçi yorumlarını onaylama, yayından kaldırma ve silme işlemleri.
-  - **Zaman Çizelgesi:** Eğitim ve İş deneyimleri (Sıralama ve tarih aralıkları TR/EN yönetimi).
-  - **Sertifikalar:** Doğrulama linkleri, veren kuruluşlar ve görsel yükleme.
-  - **Referans Yönetimi:** Sadece CV sayfasında görünür referans bilgileri ekleme, düzenleme ve sıralama.
-  - **Gelen Kutusu:** İletişim formundan gelen mesajları okuma, filtreleme ve yönetme.
-- **📈 İstatistikler ve Analitik:** SQLite üzerinde çalışan entegre sayfa görüntülenmesi ve günlük tekil ziyaretçi sayacı.
-- **🔒 Güvenlik:** 
-  - CSRF (Cross-Site Request Forgery) koruması.
-  - Güvenli şifreleme (`password_hash`).
-  - PDO Prepared Statements ile SQL Injection koruması.
-  - Güvenli dosya yükleme kontrolleri (MIME/Uzantı doğrulama).
+Modern, dinamik ve yonetim paneline sahip, coklu dil (TR/EN) ve aydinlik/karanlik tema destekli, guvenligi sertlestirilmis kisisel portfoy web sitesi.
 
 ---
 
-## 🚀 Kurulum ve Çalıştırma
+## One Cikan Ozellikler
 
-Bu proje **PHP (8.0+)** ve **SQLite3** kullanılarak geliştirilmiştir. Harici bir MySQL sunucusuna ihtiyaç duymaz, veritabanı doğrudan `data/site.db` dosyası içinde güvenli bir şekilde tutulur.
+- **Modern Tasarim:** Glassmorphism etkileri, yumusak gecisli animasyonlar, ozel fontlar (Outfit) ve modern tipografi.
+- **Aydinlik & Karanlik Tema:** Kullanici tercihine gore aninda degisebilen, admin panelinden ozel renk paletleri (Primary/Secondary) ayarlanabilen tema sistemi. CSS enjeksiyonuna karsi hex renk denetimi uygulanmistir.
+- **Coklu Dil Destegi (TR/EN):** Google Ceviri API entegrasyonu (TLS sertifika dogrulamali) sayesinde admin panelinden girilen Turkce icerikler otomatik olarak Ingilizceye cevrilir.
+- **Yazdirilabilir CV Destegi:** Ozellestirilmis ve dogrudan PDF olarak kaydedilebilir/yazdirilabilir TR/EN CV sablonu ([`cv.php`](file:///D:/GitHub/kisiselsite/cv.php)).
+- **Resimlerde Lazy Loading:** Web performansini artirmak amaciyla gorsellerin tembel yuklenmesi (lazy loading) destegi.
+- **Yonetim Paneli (Admin Dashboard):** Sitedeki tum icerikleri yonetme imkani:
+  - **Genel Ayarlar:** Site basligi, sosyal medya linkleri, logo yazilari, profil fotografi, favicon yonetimi ve yonetici bilgileri.
+  - **Yetenekler:** Yuzdelik oranlar, kategoriler ve dil bazli isimler.
+  - **Portfoy/Projeler:** Gorsel, kategori, detayli TR/EN aciklama ve GitHub/Canli linkleri.
+  - **Blog Yonetimi:** Blog gonderileri ekleme, kapak gorseli yukleme, TR/EN metin destegi ve ziyaretci sayaclari.
+  - **Yorum Yonetimi:** Blog yazilarina gelen ziyaretci yorumlarini onaylama, yayindan kaldirma ve silme islemleri (CSRF ve bot tuzakli).
+  - **Zaman Cizelgesi:** Egitim ve Is deneyimleri (Siralama ve tarih araliklari TR/EN yonetimi).
+  - **Sertifikalar:** Dogrulama linkleri, veren kuruluslar ve gorsel yukleme.
+  - **Referans Yonetimi:** CV sayfasinda gorunur referans bilgileri ekleme, duzenleme ve siralama.
+  - **Gelen Kutusu:** Iletisim formundan gelen mesajlari okuma, filtreleme ve yonetme.
+- **Istatistikler ve Analitik:** SQLite uzerinde calisan entegre sayfa goruntulenmesi ve gunluk tekil ziyaretci sayaci.
+
+---
+
+## Guvenlik Mimarisi ve Sertlestirme
+
+Sistem uzerinde kapsamli guvenlik denetimleri gerceklestirilmis ve asagidaki koruma katmanlari devreye alinmistir:
+
+1. **Kaba Kuvvet (Brute-Force) ve Hizmet Engelleme Korumasi:**
+   - [`includes/auth.php`](file:///D:/GitHub/kisiselsite/includes/auth.php) icerisinde veritabani destekli kalici IP hiz sinirlama (`login_attempts` tablosu).
+   - 15 dakikalik zaman diliminde 5 hatali giris denemesini asan IP adresleri kilitlenir.
+   - Zamanlama saldirilarini (timing attacks) engellemek amaciyla sahte hash karsilastirmalari uygulanir.
+2. **Oturum Guvenligi:**
+   - Siki oturum yapilandirmasi: `use_strict_mode = 1`, `cookie_httponly = 1`, `cookie_samesite = Strict`.
+   - Istemci degismezligi (session hijacking) denetimi: SHA-256 tabanli User-Agent ve IP alt agi (subnet) parmak izi dogrulamasi.
+   - Oturum sabitlemeye karsi oturum acilisinda `session_regenerate_id(true)`.
+3. **CSRF Korumasi:**
+   - Formlar ve AJAX istekleri icin `random_bytes(32)` ile kriptografik olarak guvenli CSRF belirtecleri.
+   - Zamanlama guvenli dogrulama (`hash_equals`) ve tip guvenligi denetimi.
+   - Tum admin CRUD aksiyonlarinda (silme, durum degistirme, yedekleme) ve oturum kapatmada zorunlu CSRF dogrulamasi.
+4. **Dosya Yukleme ve Dizin Atlama (Path Traversal) Guvenligi:**
+   - Gorsel yuklemelerinde MIME tipi denetimi (`finfo`).
+   - Proje ek dosyalarinda siki izin listesi (strict allowlist); calistirilabilir script uzantilari (`.php*`, `.cgi`, `.py`, `.sh`, `.bat` vb.) engellenir.
+   - Favicon yuklemelerinde Depolanmis XSS (Stored XSS) onlemek icin SVG formatina izin verilmez.
+   - Yuklenen dosyalari silerken [`safe_delete_upload()`](file:///D:/GitHub/kisiselsite/includes/functions.php) ile `realpath()` ve kok dizin sinir kontrolu.
+   - `/uploads/.htaccess` ile yukleme dizininde betik calistirma tamamen yasaklanmistir.
+5. **XSS ve Enjeksiyon Korumasi:**
+   - Tum HTML ciktilarinda [`escape()`](file:///D:/GitHub/kisiselsite/includes/functions.php) (`htmlspecialchars`).
+   - Markdown iceriklerinde istemci tarafinda DOMPurify ile sanitizasyon.
+   - Dinamik renk ve baglanti alanlarinda [`sanitize_hex_color()`](file:///D:/GitHub/kisiselsite/includes/functions.php) ve [`sanitize_url()`](file:///D:/GitHub/kisiselsite/includes/functions.php).
+   - PDO parametreli sorgulari (Prepared Statements) ile 100% SQL Injection korumasi.
+6. **Iletisim Formu Bot Korumasi:**
+   - [`api/contact.php`](file:///D:/GitHub/kisiselsite/api/contact.php) uzerinde gorunmez honeypot tuzagi, CSRF denetimi ve oturum tabanli gonderim sinirlayici.
+
+---
+
+## Kurulum ve Calistirma
+
+Bu proje **PHP (8.0+)** ve **SQLite3** kullanilarak gelistirilmistir. Harici bir MySQL sunucusuna ihtiyac duymaz, veritabani dogrudan `data/site.db` dosyasi icinde tutulur (opsiyonel MySQL destegi mevcuttur).
 
 ### Gereksinimler
-- PHP 8.0 veya üzeri
-- PHP eklentileri: `pdo_sqlite`, `sqlite3`, `curl` (otomatik çeviri için), `openssl` (otomatik çeviri için)
+- PHP 8.0 veya uzeri
+- PHP eklentileri: `pdo_sqlite`, `sqlite3`, `curl` (otomatik ceviri icin), `openssl` (otomatik ceviri icin)
 
-### Adımlar
+### Adimlar
 
-1. Projeyi bilgisayarınıza indirin veya klonlayın:
+1. Projeyi bilgisayariniza indirin veya klonlayin:
    ```bash
    git clone https://github.com/Eminbalci/kisiselsite.git
    ```
@@ -48,50 +75,58 @@ Bu proje **PHP (8.0+)** ve **SQLite3** kullanılarak geliştirilmiştir. Harici 
    ```bash
    cd kisiselsite
    ```
-3. Yerel PHP sunucusunu başlatın:
+3. Yerel PHP sunucusunu baslatin:
    ```bash
    php -S localhost:8000
    ```
-4. Tarayıcınızda [http://localhost:8000](http://localhost:8000) adresine giderek siteyi görüntüleyin.
-5. Yönetim paneline girmek için [http://localhost:8000/admin](http://localhost:8000/admin) adresini ziyaret edin:
-   - Varsayılan Admin Kullanıcı Adı: `admin`
-   - Varsayılan Admin Şifresi: `123456`
-   *(Güvenliğiniz için giriş yaptıktan sonra şifrenizi Ayarlar sayfasından değiştirmeniz önerilir.)*
+4. Tarayicinizda [http://localhost:8000](http://localhost:8000) adresine giderek siteyi goruntuleyin.
+5. Yonetim paneline girmek icin [http://localhost:8000/admin](http://localhost:8000/admin) adresini ziyaret edin:
+   - Varsayilan Admin Kullanici Adi: `admin`
+   - Varsayilan Admin Sifresi: `123456`
+   *(Giris yaptiktan sonra sifrenizi Ayarlar sayfasindan degistirmeniz onerilir.)*
 
 ---
 
-## 🌍 Canlı Sunucuya (cPanel / Apache vb.) Yükleme (Deployment)
+## Canli Sunucuya (cPanel / Apache vb.) Yukleme (Deployment)
 
-Projeyi cPanel veya benzeri bir hosting panelinde yayınlamak oldukça kolaydır:
-
-1. Proje dosyalarının tamamını bilgisayarınızda bir **.zip** dosyası haline getirin (Git dosyalarını veya yedekleri dahil etmenize gerek yoktur).
-2. Hosting hesabınıza (cPanel) giriş yapın ve **Dosya Yöneticisi (File Manager)**'ni açın.
-3. Sitenizin yayınlanacağı ana dizine (genellikle `public_html`) girin ve `.zip` dosyasını yükleyip klasöre çıkartın (Extract).
-4. **Klasör ve Veritabanı İzinleri (ÖNEMLİ):**
-   SQLite veritabanının düzgün çalışabilmesi ve veri yazabilmesi için şu izinleri (Permissions) ayarlayın:
-   - `data` klasörünün izni **755** olmalıdır.
-   - `data/site.db` dosyasının izni **664** veya **666** olmalıdır.
-   - `uploads` klasörünün izni resim yüklenebilmesi için **755** olmalıdır.
-5. **PHP Modülleri:**
-   cPanel'de **Select PHP Version** alanından PHP sürümünün **8.0 veya üzeri** olduğundan ve şu modüllerin aktif olduğundan emin olun: `pdo_sqlite`, `sqlite3`, `curl`, `openssl`.
-6. **Dosya Yükleme Limitleri (ÖNEMLİ):**
-   Büyük projeler ve görseller için dosya yükleme boyutu sınırı `1000M` olarak yapılandırılmıştır. Ayrıntılı yapılandırma ve yönergeler için [upload_limit_configuration.md](file:///c:/Users/muham/OneDrive/Documents/GitHub/kisiselsite/docs/upload_limit_configuration.md) dokümanını inceleyin.
+1. Proje dosyalarini bir `.zip` arsivi haline getirin (Git dizinleri veya yerel gecici dosyalari haric tutun).
+2. Hosting panelinize (cPanel vb.) giris yapin ve **Dosya Yoneticisi (File Manager)** acin.
+3. Sitenin yayinlanacagi ana dizine (`public_html`) arsivi yukleyip cikartin.
+4. **Klasor ve Veritabani Izinleri:**
+   - `data` klasorunun izni **755** olmalidir.
+   - `data/site.db` dosyasinin izni **664** veya **666** olmalidir.
+   - `uploads` klasorunun izni **755** olmalidir.
+5. **PHP Modulleri:**
+   PHP surumunun **8.0 veya uzeri** oldugundan ve su modullerin aktif oldugundan emin olun: `pdo_sqlite`, `sqlite3`, `curl`, `openssl`, `fileinfo`.
+6. **Dosya Yukleme Limitleri:**
+   Yukleme boyut limitleri hakkinda detayli bilgi icin [`docs/upload_limit_configuration.md`](file:///D:/GitHub/kisiselsite/docs/upload_limit_configuration.md) dokumanini inceleyin.
 
 ---
 
-## 📁 Dizin Yapısı
+## Dizin Yapisi
 
-- `/admin/` - Yönetim paneli dosyaları (Dashboard, CRUD işlemleri, yorum ve referans yönetimi).
-- `/api/` - İletişim formu için AJAX tabanlı JSON endpointi.
-- `/data/` - SQLite veritabanı dosyasının (`site.db`) bulunduğu klasör. Güvenlik gereği `.htaccess` ile dışarıdan doğrudan erişime kapatılmıştır.
-- `/includes/` - Veritabanı bağlantısı, dil dosyaları, yetkilendirme (Auth) ve genel yardımcı fonksiyonların barındığı alan.
-- `/uploads/` - Blog kapakları, sertifikalar, projeler ve profil resimlerinin yüklendiği klasör.
-- `index.php` - Ana portföy sayfası.
-- `cv.php` - Yazdırılabilir / PDF formatında CV sayfası.
-- `style.css` - Sitenin genel CSS kodları.
-- `app.js` - Animasyonlar, tema geçişleri ve AJAX isteklerinin yönetildiği JavaScript kodları.
+- `/admin/` - Yonetim paneli dosyalari (Dashboard, CRUD modulleri, oturum yonetimi).
+- `/api/` - Iletisim formu icin AJAX tabanli JSON ucnoktasi ([`api/contact.php`](file:///D:/GitHub/kisiselsite/api/contact.php)).
+- `/data/` - SQLite veritabani dosyasinin (`site.db`) bulundugu dizin. `.htaccess` ile dogrudan web erisimine kapatilmistir.
+- `/docs/` - Teknik dokumantasyon ve denetim raporlari:
+  - [`docs/security_and_code_quality_audit.md`](file:///D:/GitHub/kisiselsite/docs/security_and_code_quality_audit.md): Genel ve cekirdek guvenlik denetim raporu.
+  - [`docs/admin_crud_security_audit.md`](file:///D:/GitHub/kisiselsite/docs/admin_crud_security_audit.md): Admin CRUD modulleri guvenlik denetim raporu.
+  - [`docs/auth_and_security.md`](file:///D:/GitHub/kisiselsite/docs/auth_and_security.md): Kimlik dogrulama, oturum ve CSRF guvenlik mimarisi.
+  - [`docs/database_architecture.md`](file:///D:/GitHub/kisiselsite/docs/database_architecture.md): Cift katmanli veritabani semasi ve tablo yapilari.
+  - [`docs/helper_functions.md`](file:///D:/GitHub/kisiselsite/docs/helper_functions.md): Yardimci fonksiyonlar ve tip bildirimleri.
+  - [`docs/upload_limit_configuration.md`](file:///D:/GitHub/kisiselsite/docs/upload_limit_configuration.md): Dosya yukleme boyutu yapilandirmasi.
+- `/includes/` - Veritabani baglantisi ([`includes/db.php`](file:///D:/GitHub/kisiselsite/includes/db.php)), kimlik dogrulama ([`includes/auth.php`](file:///D:/GitHub/kisiselsite/includes/auth.php)), yapilandirma ([`includes/config.php`](file:///D:/GitHub/kisiselsite/includes/config.php)) ve yardimci fonksiyonlar ([`includes/functions.php`](file:///D:/GitHub/kisiselsite/includes/functions.php)).
+- `/uploads/` - Yuklenen gorsel ve dosyalarin bulundugu dizin. `.htaccess` ile betik calistirma engellenmistir.
+- `index.php` - Ana portfoy sayfasi.
+- `blog.php` - Blog listesi ve detay sayfasi.
+- `project.php` - Proje detay sayfasi.
+- `cv.php` - Yazdirilabilir TR/EN ozgecmis sayfasi.
+- `404.php` - Ozel 404 hata sayfasi.
+- `sitemap.php` - Dinamik XML site haritasi.
+- `style.css` - Sitenin genel CSS stilleri.
+- `app.js` - Animasyonlar, tema yonetimi ve AJAX isleyicileri.
 
 ---
 
-## 📄 Lisans
-Bu proje açık kaynak kodlu olarak sunulmuştur, ancak kodu kullanırken veya kendi projelerinize uyarlarken **orijinal yazar (Muhammet Emin Balcıoğlu)** olarak beni referans göstermek/kaynak bildirmek **zorunludur**. Kaynak göstermek şartıyla kod üzerinde dilediğiniz gibi değişiklik yapabilir ve kullanabilirsiniz.
+## Lisans
+Bu proje acik kaynak kodlu olarak sunulmustur. Kod kullanilirken veya uyarlanirken **orijinal yazar (Muhammet Emin Balcioglu)** referans gosterilmelidir.

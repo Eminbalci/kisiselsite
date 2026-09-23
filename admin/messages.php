@@ -39,14 +39,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-// Mark as read via GET
-if (isset($_GET['mark_read'])) {
-    $id = intval($_GET['mark_read']);
-    $pdo->prepare("UPDATE messages SET is_read = 1 WHERE id = :id")->execute(['id' => $id]);
-    header("Location: messages.php");
-    exit;
-}
-
 // Get all messages
 $stmt = $pdo->query("SELECT * FROM messages ORDER BY date_sent DESC");
 $messages = $stmt->fetchAll();
@@ -180,7 +172,12 @@ $token = generate_csrf_token();
                             <div class="msg-body"><?php echo escape($msg['message']); ?></div>
                             <div class="action-buttons">
                                 <?php if ($msg['is_read'] == 0): ?>
-                                    <a href="messages.php?mark_read=<?php echo $msg['id']; ?>" class="btn btn-sm btn-primary">Okundu İşaretle</a>
+                                    <form action="messages.php" method="POST" style="display: inline;">
+                                        <input type="hidden" name="csrf_token" value="<?php echo escape($token); ?>">
+                                        <input type="hidden" name="action" value="mark_read">
+                                        <input type="hidden" name="id" value="<?php echo $msg['id']; ?>">
+                                        <button type="submit" class="btn btn-sm btn-primary">Okundu Isaretle</button>
+                                    </form>
                                 <?php endif; ?>
                                 <form action="messages.php" method="POST" style="display: inline;" onsubmit="return confirm('Bu mesajı silmek istediğinize emin misiniz?');">
                                     <input type="hidden" name="csrf_token" value="<?php echo escape($token); ?>">

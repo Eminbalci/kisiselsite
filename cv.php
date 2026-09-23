@@ -33,9 +33,10 @@ foreach ($all_skills as $skill) {
 }
 
 // Çeviri yardımcı fonksiyonu
-function t($tr, $en) {
-    global $lang;
-    return $lang === 'en' && !empty($en) ? $en : $tr;
+if (!function_exists('t')) {
+    function t($tr, $en) {
+        return __((string)$tr, (string)$en);
+    }
 }
 
 // Tarih çeviri yardımcı fonksiyonu (Türkçe ay isimlerini İngilizceye çevirir)
@@ -89,13 +90,13 @@ $github = $settings['github_link'] ?? '';
             
             <div class="cv-contact">
                 <?php if ($email): ?>
-                    <span>✉️ <?php echo escape($email); ?></span>
+                    <span><?php echo escape($email); ?></span>
                 <?php endif; ?>
                 <?php if ($linkedin): ?>
-                    <span>🔗 <?php echo escape(str_replace('https://', '', $linkedin)); ?></span>
+                    <span><?php echo escape(preg_replace('#^https?://#i', '', rtrim($linkedin, '/'))); ?></span>
                 <?php endif; ?>
                 <?php if ($github): ?>
-                    <span>💻 <?php echo escape(str_replace('https://', '', $github)); ?></span>
+                    <span><?php echo escape(preg_replace('#^https?://#i', '', rtrim($github, '/'))); ?></span>
                 <?php endif; ?>
             </div>
         </header>
@@ -169,15 +170,11 @@ $github = $settings['github_link'] ?? '';
                         <span class="cv-item-title"><?php echo escape($proj['title']); ?></span>
                         <span class="cv-item-date"><?php echo escape(date('m/Y', strtotime($proj['date_added']))); ?></span>
                     </div>
-                    <?php if (!empty($proj['github_url']) || !empty($proj['live_url'])): ?>
+                    <?php if (!empty($proj['project_link'])): ?>
                         <div class="cv-item-subtitle" style="font-size: 8.5pt;">
-                            <?php if (!empty($proj['github_url'])): ?>
-                                GitHub: <?php echo escape(str_replace('https://', '', $proj['github_url'])); ?>
-                                <?php echo !empty($proj['live_url']) ? '|' : ''; ?>
-                            <?php endif; ?>
-                            <?php if (!empty($proj['live_url'])): ?>
-                                Canlı: <?php echo escape(str_replace('https://', '', $proj['live_url'])); ?>
-                            <?php endif; ?>
+                            <a href="<?php echo escape(sanitize_url($proj['project_link'])); ?>" target="_blank" rel="noopener noreferrer" style="color: inherit; text-decoration: none;">
+                                <?php echo escape(preg_replace('#^https?://#i', '', rtrim($proj['project_link'], '/'))); ?>
+                            </a>
                         </div>
                     <?php endif; ?>
                     <?php if (!empty($proj['description'])): ?>
@@ -190,7 +187,7 @@ $github = $settings['github_link'] ?? '';
         </section>
         <?php endif; ?>
 
-        <!-- SERTİFİKALAR -->
+        <!-- SERTIFIKALAR -->
         <?php
         $stmt = $pdo->query("SELECT * FROM certificates ORDER BY date_issued DESC");
         $certificates = $stmt->fetchAll();
@@ -211,7 +208,7 @@ $github = $settings['github_link'] ?? '';
                     <div class="cv-item-subtitle" style="font-size: 8.5pt;">
                         <?php echo escape($cert['issuer']); ?>
                         <?php if (!empty($cert['link'])): ?>
-                            | <a href="<?php echo escape($cert['link']); ?>" target="_blank" style="color: inherit; text-decoration: none;"><?php echo $lang === 'en' ? 'Verify' : 'Doğrula'; ?></a>
+                            | <a href="<?php echo escape(sanitize_url($cert['link'])); ?>" target="_blank" rel="noopener noreferrer" style="color: inherit; text-decoration: none;"><?php echo $lang === 'en' ? 'Verify' : 'Dogrula'; ?></a>
                         <?php endif; ?>
                     </div>
                 </div>

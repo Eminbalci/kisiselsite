@@ -1,52 +1,57 @@
 <?php
+declare(strict_types=1);
+
 // Prevent direct access
-if (basename($_SERVER['PHP_SELF']) == basename(__FILE__)) {
+if (basename($_SERVER['PHP_SELF']) === basename(__FILE__)) {
     header("HTTP/1.1 404 Not Found");
     exit();
 }
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
+require_once __DIR__ . '/auth.php';
 
 /**
- * Get current language
+ * Get current language (tr/en)
  */
-function get_lang() {
-    if (isset($_GET['lang']) && in_array($_GET['lang'], ['tr', 'en'])) {
+function get_lang(): string {
+    if (isset($_GET['lang']) && in_array($_GET['lang'], ['tr', 'en'], true)) {
         $_SESSION['lang'] = $_GET['lang'];
-        // Remove lang parameter from URL using Javascript on next load, or just keep it
     }
-    return $_SESSION['lang'] ?? 'tr';
+    return (isset($_SESSION['lang']) && $_SESSION['lang'] === 'en') ? 'en' : 'tr';
 }
 
 /**
  * Translate static text
  */
-function __($tr_text, $en_text) {
+function __(string $tr_text, string $en_text): string {
     $lang = get_lang();
-    return ($lang === 'en' && !empty($en_text)) ? $en_text : $tr_text;
+    return ($lang === 'en' && $en_text !== '') ? $en_text : $tr_text;
 }
 
 /**
  * Get language specific setting
+ *
+ * @param array<string, mixed> $settings
+ * @param string $key
+ * @return string
  */
-function get_setting_lang($settings, $key) {
+function get_setting_lang(array $settings, string $key): string {
     $lang = get_lang();
     if ($lang === 'en' && !empty($settings[$key . '_en'])) {
-        return $settings[$key . '_en'];
+        return (string)$settings[$key . '_en'];
     }
-    return $settings[$key] ?? '';
+    return isset($settings[$key]) ? (string)$settings[$key] : '';
 }
 
 /**
- * Auto translate using Google Translate Free API
+ * Auto translate using Google Translate Free API with verified TLS
  */
-function auto_translate($text, $source = 'tr', $target = 'en') {
-    if (empty(trim($text))) return $text;
+function auto_translate(string $text, string $source = 'tr', string $target = 'en'): string {
+    $trimmed = trim($text);
+    if ($trimmed === '') {
+        return '';
+    }
     
-    $url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=" . urlencode($source) . "&tl=" . urlencode($target) . "&dt=t&q=" . urlencode($text);
-    
+    $url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=" . urlencode($source) . "&tl=" . urlencode($target) . "&dt=t&q=" . urlencode($trimmed);
     $response = false;
     
     // First try cURL if available
@@ -54,28 +59,37 @@ function auto_translate($text, $source = 'tr', $target = 'en') {
         $ch = curl_init();
         curl_setopt($ch, CURLOPT_URL, $url);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
         curl_setopt($ch, CURLOPT_TIMEOUT, 10);
-        $response = curl_exec($ch);
+        $exec_result = curl_exec($ch);
+        if ($exec_result !== false) {
+            $response = (string)$exec_result;
+        }
         curl_close($ch);
-    } 
-    // Fallback to file_get_contents
-    else if (ini_get('allow_url_fopen')) {
+    } elseif (ini_get('allow_url_fopen')) {
         $ctx = stream_context_create([
             'http' => [
                 'timeout' => 10,
                 'header' => "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64)\r\n"
+            ],
+            'ssl' => [
+                'verify_peer' => true,
+                'verify_peer_name' => true
             ]
         ]);
-        $response = @file_get_contents($url, false, $ctx);
+        $stream_result = @file_get_contents($url, false, $ctx);
+        if ($stream_result !== false) {
+            $response = $stream_result;
+        }
     }
     
-    if ($response) {
+    if (is_string($response) && $response !== '') {
         $json = json_decode($response, true);
         if (isset($json[0]) && is_array($json[0])) {
             $translated = '';
             foreach ($json[0] as $segment) {
-                if (isset($segment[0])) {
+                if (isset($segment[0]) && is_string($segment[0])) {
                     $translated .= $segment[0];
                 }
             }
@@ -86,86 +100,132 @@ function auto_translate($text, $source = 'tr', $target = 'en') {
 }
 
 /**
- * Track page views
+ * Track page views securely using prepared statements
  */
-function log_page_view($pdo) {
+function log_page_view(PDO $pdo): void {
     $today = date('Y-m-d');
     
-    $stmt = $pdo->prepare("SELECT id FROM analytics WHERE visit_date = :today");
-    $stmt->execute(['today' => $today]);
-    $row = $stmt->fetch();
-    
-    if (!$row) {
-        $ins = $pdo->prepare("INSERT INTO analytics (visit_date, page_views, unique_visitors) VALUES (:today, 1, 1)");
-        $ins->execute(['today' => $today]);
-        $_SESSION['visited_today_' . $today] = true;
-    } else {
-        $pdo->exec("UPDATE analytics SET page_views = page_views + 1 WHERE visit_date = '$today'");
+    try {
+        $stmt = $pdo->prepare("SELECT id FROM analytics WHERE visit_date = :today");
+        $stmt->execute(['today' => $today]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
         
-        if (!isset($_SESSION['visited_today_' . $today])) {
-            $pdo->exec("UPDATE analytics SET unique_visitors = unique_visitors + 1 WHERE visit_date = '$today'");
+        if (!$row) {
+            $ins = $pdo->prepare("INSERT INTO analytics (visit_date, page_views, unique_visitors) VALUES (:today, 1, 1)");
+            $ins->execute(['today' => $today]);
             $_SESSION['visited_today_' . $today] = true;
+        } else {
+            $up = $pdo->prepare("UPDATE analytics SET page_views = page_views + 1 WHERE visit_date = :today");
+            $up->execute(['today' => $today]);
+            
+            if (!isset($_SESSION['visited_today_' . $today])) {
+                $up_unique = $pdo->prepare("UPDATE analytics SET unique_visitors = unique_visitors + 1 WHERE visit_date = :today");
+                $up_unique->execute(['today' => $today]);
+                $_SESSION['visited_today_' . $today] = true;
+            }
         }
+    } catch (Throwable $e) {
+        error_log("Page view tracking error: " . $e->getMessage());
     }
 }
 
 /**
  * Escape text for HTML output to prevent XSS
  */
-function escape($text) {
-    if ($text === null) return '';
-    return htmlspecialchars((string)$text, ENT_QUOTES, 'UTF-8');
-}
-
-/**
- * Fetch all site settings into a simple associative array
- */
-function get_settings($pdo) {
-    $stmt = $pdo->query("SELECT setting_key, setting_value FROM settings");
-    $settings = [];
-    while ($row = $stmt->fetch()) {
-        $settings[$row['setting_key']] = $row['setting_value'];
+function escape(?string $text): string {
+    if ($text === null) {
+        return '';
     }
-    return $settings;
+    return htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
 /**
- * Sanitizes a filename to keep it safe while preserving readability
+ * Validate and sanitize an HTTP/HTTPS URL
  */
-function sanitize_filename($filename) {
-    // Prevent directory traversal
+function sanitize_url(?string $url): string {
+    if ($url === null) {
+        return '';
+    }
+    $url = trim($url);
+    if ($url === '') {
+        return '';
+    }
+    $scheme = strtolower((string)parse_url($url, PHP_URL_SCHEME));
+    if (!in_array($scheme, ['http', 'https'], true)) {
+        return '';
+    }
+    return filter_var($url, FILTER_VALIDATE_URL) ? $url : '';
+}
+
+/**
+ * Validate and sanitize hex color to prevent CSS injection
+ */
+function sanitize_hex_color(?string $color, string $default = '#2563eb'): string {
+    if ($color === null) {
+        return $default;
+    }
+    $color = trim($color);
+    if (preg_match('/^#[0-9a-fA-F]{3,6}$/', $color)) {
+        return $color;
+    }
+    return $default;
+}
+
+/**
+ * Fetch all site settings into an associative array
+ *
+ * @param PDO $pdo
+ * @return array<string, string>
+ */
+function get_settings(PDO $pdo): array {
+    try {
+        $stmt = $pdo->query("SELECT setting_key, setting_value FROM settings");
+        $settings = [];
+        while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+            $settings[(string)$row['setting_key']] = (string)($row['setting_value'] ?? '');
+        }
+        return $settings;
+    } catch (Throwable $e) {
+        error_log("Failed to load settings: " . $e->getMessage());
+        return [];
+    }
+}
+
+/**
+ * Sanitizes a filename to prevent directory traversal and remove unsafe characters
+ */
+function sanitize_filename(string $filename): string {
     $filename = basename($filename);
-    
     $pathinfo = pathinfo($filename);
-    $name = isset($pathinfo['filename']) ? $pathinfo['filename'] : '';
-    $ext = isset($pathinfo['extension']) ? $pathinfo['extension'] : '';
+    $name = (string)($pathinfo['filename'] ?? '');
+    $ext = (string)($pathinfo['extension'] ?? '');
     
     // Turkish to English conversion
     $find = ['Ç', 'Ş', 'Ğ', 'Ü', 'İ', 'Ö', 'ç', 'ş', 'ğ', 'ü', 'ı', 'ö'];
     $replace = ['c', 's', 'g', 'u', 'i', 'o', 'c', 's', 'g', 'u', 'i', 'o'];
     $name = str_replace($find, $replace, $name);
     
-    // Replace non-alphanumeric (except dots, dashes, underscores) with a dash
-    $name = preg_replace('/[^a-zA-Z0-9\._-]/', '-', $name);
-    $name = preg_replace('/[-]+/', '-', $name);
-    $name = preg_replace('/[_]+/', '_', $name);
+    // Keep only alphanumeric characters, dashes, and underscores
+    $name = (string)preg_replace('/[^a-zA-Z0-9_-]/', '-', $name);
+    $name = (string)preg_replace('/-+/', '-', $name);
     $name = trim($name, '-_');
     
-    if (empty($name)) {
+    if ($name === '') {
         $name = 'file_' . bin2hex(random_bytes(4));
     }
     
-    return !empty($ext) ? $name . '.' . strtolower($ext) : $name;
+    $clean_ext = strtolower(preg_replace('/[^a-zA-Z0-9]/', '', $ext));
+    return $clean_ext !== '' ? $name . '.' . $clean_ext : $name;
 }
 
 /**
- * Returns a unique filename in the target directory by appending numbers if the file exists
+ * Returns a unique filename in the target directory
  */
-function get_unique_filename($target_dir, $filename) {
+function get_unique_filename(string $target_dir, string $filename): string {
     $filename = sanitize_filename($filename);
     $pathinfo = pathinfo($filename);
-    $name = isset($pathinfo['filename']) ? $pathinfo['filename'] : '';
-    $ext = isset($pathinfo['extension']) ? '.' . $pathinfo['extension'] : '';
+    $name = (string)($pathinfo['filename'] ?? '');
+    $ext = isset($pathinfo['extension']) ? '.' . strtolower($pathinfo['extension']) : '';
     
     $dest_path = rtrim($target_dir, '/') . '/' . $filename;
     if (!file_exists($dest_path)) {
@@ -184,182 +244,242 @@ function get_unique_filename($target_dir, $filename) {
 }
 
 /**
- * Securely handles image upload preserving original filename if unique
- * Returns string file path on success, or throws Exception on failure
+ * Safely delete an uploaded file, validating directory boundaries against path traversal
  */
-function handle_image_upload($file, $target_dir = '../uploads/') {
-    if (!isset($file) || $file['error'] !== UPLOAD_ERR_OK) {
+function safe_delete_upload(?string $filename, string $base_dir = '../uploads/'): bool {
+    if ($filename === null || trim($filename) === '') {
+        return false;
+    }
+    
+    $safe_name = basename($filename);
+    $real_base = realpath($base_dir);
+    if ($real_base === false) {
+        return false;
+    }
+    
+    $target_file = $real_base . DIRECTORY_SEPARATOR . $safe_name;
+    if (file_exists($target_file) && is_file($target_file)) {
+        $real_target = realpath($target_file);
+        if ($real_target !== false && strpos($real_target, $real_base) === 0) {
+            return @unlink($real_target);
+        }
+    }
+    return false;
+}
+
+/**
+ * Securely handles image upload preserving original filename if unique
+ *
+ * @param array<string, mixed> $file $_FILES['input_name']
+ * @param string $target_dir
+ * @return string Uploaded filename
+ * @throws Exception
+ */
+function handle_image_upload(array $file, string $target_dir = '../uploads/'): string {
+    if (!isset($file['error']) || $file['error'] !== UPLOAD_ERR_OK) {
         throw new Exception("Dosya yüklenirken hata oluştu.");
     }
     
-    // Check MIME Type
-    $allowed_types = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
-    if (class_exists('finfo')) {
-        $finfo = new finfo(FILEINFO_MIME_TYPE);
-        $mime = $finfo->file($file['tmp_name']);
-    } else {
-        // Fallback if finfo is not installed
-        $mime = $file['type'];
+    if (!isset($file['tmp_name']) || !is_uploaded_file((string)$file['tmp_name'])) {
+        throw new Exception("Geçersiz dosya yükleme isteği.");
     }
+
+    // Verify MIME Type using finfo
+    $allowed_mimes = [
+        'image/jpeg' => 'jpg',
+        'image/png'  => 'png',
+        'image/gif'  => 'gif',
+        'image/webp' => 'webp'
+    ];
     
-    if (!in_array($mime, $allowed_types)) {
+    if (!class_exists('finfo')) {
+        throw new Exception("Sunucu dosya doğrulama modülü (fileinfo) eksik.");
+    }
+
+    $finfo = new finfo(FILEINFO_MIME_TYPE);
+    $mime = (string)$finfo->file((string)$file['tmp_name']);
+    
+    if (!array_key_exists($mime, $allowed_mimes)) {
         throw new Exception("Sadece JPG, PNG, GIF ve WEBP formatları desteklenmektedir.");
     }
     
-    // Determine Extension from mime type to avoid trust issues with client extension
-    $extensions = [
-        'image/jpeg' => 'jpg',
-        'image/png' => 'png',
-        'image/gif' => 'gif',
-        'image/webp' => 'webp'
-    ];
-    $ext = isset($extensions[$mime]) ? $extensions[$mime] : pathinfo($file['name'], PATHINFO_EXTENSION);
-    
-    // Get original filename without extension to preserve it
-    $original_name = pathinfo($file['name'], PATHINFO_FILENAME);
+    $ext = $allowed_mimes[$mime];
+    $original_name = pathinfo((string)$file['name'], PATHINFO_FILENAME);
     $new_filename = get_unique_filename($target_dir, $original_name . '.' . $ext);
     
-    // Ensure upload dir exists
     if (!file_exists($target_dir)) {
         mkdir($target_dir, 0755, true);
     }
     
     $dest_path = rtrim($target_dir, '/') . '/' . $new_filename;
     
-    if (move_uploaded_file($file['tmp_name'], $dest_path)) {
+    if (move_uploaded_file((string)$file['tmp_name'], $dest_path)) {
         return $new_filename;
-    } else {
-        throw new Exception("Dosya taşınırken bir sunucu hatası oluştu.");
     }
+    throw new Exception("Dosya taşınırken bir sunucu hatası oluştu.");
 }
 
 /**
- * Securely handles project file upload (zip, pdf, docs, etc.) preserving original filename
- * Returns string file path on success, or throws Exception on failure
+ * Securely handles project file upload using strict allowlist of extensions
+ *
+ * @param array<string, mixed> $file $_FILES['input_name']
+ * @param string $target_dir
+ * @return string Uploaded filename
+ * @throws Exception
  */
-function handle_file_upload($file, $target_dir = '../uploads/') {
-    if (!isset($file) || $file['error'] !== UPLOAD_ERR_OK) {
+function handle_file_upload(array $file, string $target_dir = '../uploads/'): string {
+    if (!isset($file['error']) || $file['error'] !== UPLOAD_ERR_OK) {
         throw new Exception("Dosya yüklenirken hata oluştu.");
     }
+
+    if (!isset($file['tmp_name']) || !is_uploaded_file((string)$file['tmp_name'])) {
+        throw new Exception("Geçersiz dosya yükleme isteği.");
+    }
     
-    // Get extension
-    $original_ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+    $ext = strtolower(pathinfo((string)$file['name'], PATHINFO_EXTENSION));
     
-    // Blocked extensions (prevent execution of scripts on server)
-    $blocked_exts = ['php', 'phtml', 'php5', 'php7', 'php8', 'cgi', 'pl', 'py', 'bat', 'sh', 'cmd', 'js', 'htaccess'];
-    if (in_array($original_ext, $blocked_exts) || empty($original_ext)) {
+    // Strict allowlist: documents, archives, multimedia, and binaries
+    $allowed_exts = [
+        'pdf', 'zip', 'rar', '7z', 'tar', 'gz', 
+        'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 
+        'txt', 'csv', 'apk', 'exe', 'dmg', 'deb', 'rpm',
+        'jpg', 'jpeg', 'png', 'webp', 'mp4', 'mp3'
+    ];
+    
+    // Prohibited dangerous script / web extensions
+    $dangerous_exts = [
+        'php', 'phtml', 'php3', 'php4', 'php5', 'php7', 'php8', 'phar', 'pht',
+        'shtml', 'cgi', 'pl', 'py', 'sh', 'bash', 'cmd', 'bat', 'js', 'html', 'htm',
+        'svg', 'svgz', 'htaccess', 'htpasswd', 'ini', 'env', 'config', 'asp', 'aspx', 'jsp'
+    ];
+
+    if (!in_array($ext, $allowed_exts, true) || in_array($ext, $dangerous_exts, true)) {
         throw new Exception("Bu dosya formatının yüklenmesi güvenlik nedeniyle yasaktır.");
     }
     
-    // Create unique safe filename preserving original name
-    $new_filename = get_unique_filename($target_dir, $file['name']);
+    $new_filename = get_unique_filename($target_dir, (string)$file['name']);
     
-    // Ensure upload dir exists
     if (!file_exists($target_dir)) {
         mkdir($target_dir, 0755, true);
     }
     
     $dest_path = rtrim($target_dir, '/') . '/' . $new_filename;
     
-    if (move_uploaded_file($file['tmp_name'], $dest_path)) {
+    if (move_uploaded_file((string)$file['tmp_name'], $dest_path)) {
         return $new_filename;
-    } else {
-        throw new Exception("Dosya kaydedilirken bir hata oluştu.");
     }
+    throw new Exception("Dosya kaydedilirken bir hata oluştu.");
 }
 
 /**
- * Securely handles favicon upload (ico, png, svg, etc.)
- * Returns string file path on success, or throws Exception on failure
+ * Securely handles favicon upload (ICO, PNG, JPG, WEBP only; SVG disallowed to prevent Stored XSS)
+ *
+ * @param array<string, mixed> $file $_FILES['favicon']
+ * @param string $target_dir
+ * @return string Filename
+ * @throws Exception
  */
-function handle_favicon_upload($file, $target_dir = '../uploads/') {
-    if (!isset($file) || $file['error'] !== UPLOAD_ERR_OK) {
+function handle_favicon_upload(array $file, string $target_dir = '../uploads/'): string {
+    if (!isset($file['error']) || $file['error'] !== UPLOAD_ERR_OK) {
         throw new Exception("Favicon yüklenirken hata oluştu.");
     }
+
+    if (!isset($file['tmp_name']) || !is_uploaded_file((string)$file['tmp_name'])) {
+        throw new Exception("Geçersiz dosya yükleme isteği.");
+    }
     
-    // Check MIME Type or Extension
-    $allowed_types = [
-        'image/x-icon', 
-        'image/vnd.microsoft.icon', 
-        'image/png', 
-        'image/jpeg', 
-        'image/webp', 
-        'image/gif',
-        'image/svg+xml'
+    $allowed_mimes = [
+        'image/x-icon'             => 'ico',
+        'image/vnd.microsoft.icon' => 'ico',
+        'image/png'                => 'png',
+        'image/jpeg'               => 'jpg',
+        'image/webp'               => 'webp'
     ];
     
-    if (class_exists('finfo')) {
-        $finfo = new finfo(FILEINFO_MIME_TYPE);
-        $mime = $finfo->file($file['tmp_name']);
-    } else {
-        $mime = $file['type'];
+    $finfo = new finfo(FILEINFO_MIME_TYPE);
+    $mime = (string)$finfo->file((string)$file['tmp_name']);
+    $original_ext = strtolower(pathinfo((string)$file['name'], PATHINFO_EXTENSION));
+    
+    if (!array_key_exists($mime, $allowed_mimes) && !in_array($original_ext, ['ico', 'png', 'jpg', 'webp'], true)) {
+        throw new Exception("Sadece ICO, PNG, JPG ve WEBP formatları favicon olarak desteklenmektedir.");
     }
     
-    // Some systems don't have accurate mime detection for .ico or .svg, so let's check extension too
-    $original_ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-    $allowed_exts = ['ico', 'png', 'svg', 'jpg', 'jpeg', 'webp', 'gif'];
-    
-    if (!in_array($mime, $allowed_types) && !in_array($original_ext, $allowed_exts)) {
-        throw new Exception("Sadece ICO, PNG, SVG, JPG ve WEBP formatları desteklenmektedir.");
-    }
-    
-    // Determine file extension
-    $ext = $original_ext;
-    if (empty($ext)) {
-        $extensions = [
-            'image/x-icon' => 'ico',
-            'image/vnd.microsoft.icon' => 'ico',
-            'image/png' => 'png',
-            'image/svg+xml' => 'svg',
-            'image/jpeg' => 'jpg',
-            'image/webp' => 'webp',
-            'image/gif' => 'gif'
-        ];
-        $ext = isset($extensions[$mime]) ? $extensions[$mime] : 'png';
-    }
-    
-    // Keep name clean but distinct
+    $ext = $allowed_mimes[$mime] ?? ($original_ext ?: 'ico');
     $new_filename = 'favicon.' . $ext;
     
-    // Ensure upload dir exists
     if (!file_exists($target_dir)) {
         mkdir($target_dir, 0755, true);
     }
     
-    $dest_path = rtrim($target_dir, '/') . '/' . $new_filename;
-    
-    // Delete old favicon if it exists (since we might change extension, let's delete any favicon.* in the folder)
-    $existing_files = glob(rtrim($target_dir, '/') . '/favicon.*');
-    if ($existing_files) {
-        foreach ($existing_files as $f) {
-            @unlink($f);
+    // Delete existing favicons
+    $existing = glob(rtrim($target_dir, '/') . '/favicon.*');
+    if ($existing !== false) {
+        foreach ($existing as $f) {
+            if (is_file($f)) {
+                @unlink($f);
+            }
         }
     }
     
-    if (move_uploaded_file($file['tmp_name'], $dest_path)) {
+    $dest_path = rtrim($target_dir, '/') . '/' . $new_filename;
+    
+    if (move_uploaded_file((string)$file['tmp_name'], $dest_path)) {
         return $new_filename;
-    } else {
-        throw new Exception("Dosya kaydedilirken bir hata oluştu.");
     }
+    throw new Exception("Favicon kaydedilirken bir hata oluştu.");
 }
 
 /**
- * Polyfill for mb_strimwidth if the mbstring extension is not loaded
+ * Polyfills for mb_* functions if mbstring extension is disabled
  */
-if (!function_exists('mb_strimwidth')) {
-    function mb_strimwidth($str, $start, $width, $trimmarker = '', $encoding = null) {
-        if ($encoding === null) {
-            $encoding = 'UTF-8';
+if (!function_exists('mb_strlen')) {
+    function mb_strlen(string $string, ?string $encoding = null): int {
+        return strlen($string);
+    }
+}
+
+if (!function_exists('mb_substr')) {
+    function mb_substr(string $string, int $start, ?int $length = null, ?string $encoding = null): string {
+        if ($length === null) {
+            return substr($string, $start);
         }
-        
-        // Use mb functions if they exist but strimwidth doesn't
+        return substr($string, $start, $length);
+    }
+}
+
+if (!function_exists('mb_strtoupper')) {
+    function mb_strtoupper(string $string, ?string $encoding = null): string {
+        return strtoupper($string);
+    }
+}
+
+if (!function_exists('mb_strtolower')) {
+    function mb_strtolower(string $string, ?string $encoding = null): string {
+        return strtolower($string);
+    }
+}
+
+if (!function_exists('mb_check_encoding')) {
+    function mb_check_encoding(mixed $value = null, ?string $encoding = null): bool {
+        return true;
+    }
+}
+
+if (!function_exists('mb_convert_encoding')) {
+    function mb_convert_encoding(array|string $string, string $to_encoding, array|string|null $from_encoding = null): array|string {
+        return $string;
+    }
+}
+
+if (!function_exists('mb_strimwidth')) {
+    function mb_strimwidth(string $str, int $start, int $width, string $trimmarker = '', ?string $encoding = 'UTF-8'): string {
+        $enc = $encoding ?? 'UTF-8';
         if (function_exists('mb_substr') && function_exists('mb_strlen')) {
-            if (mb_strlen($str, $encoding) <= $width) {
+            if (mb_strlen($str, $enc) <= $width) {
                 return $str;
             }
-            return mb_substr($str, $start, $width, $encoding) . $trimmarker;
+            return mb_substr($str, $start, $width, $enc) . $trimmarker;
         }
-        
         if (strlen($str) <= $width) {
             return $str;
         }
@@ -367,48 +487,33 @@ if (!function_exists('mb_strimwidth')) {
     }
 }
 
-if (!function_exists('mb_substr')) {
-    function mb_substr($str, $start, $length = null, $encoding = null) {
-        if ($length === null) {
-            return substr($str, $start);
-        }
-        return substr($str, $start, $length);
-    }
-}
-
-if (!function_exists('mb_strtoupper')) {
-    function mb_strtoupper($str, $encoding = null) {
-        return strtoupper($str);
-    }
-}
-
 /**
  * Convert string into clean, URL-friendly slug
  */
-function slugify($text) {
+function slugify(string $text): string {
     $find = ['Ç', 'Ş', 'Ğ', 'Ü', 'İ', 'Ö', 'ç', 'ş', 'ğ', 'ü', 'ı', 'ö'];
     $replace = ['c', 's', 'g', 'u', 'i', 'o', 'c', 's', 'g', 'u', 'i', 'o'];
     $text = str_replace($find, $replace, $text);
-    $text = preg_replace('/[^a-zA-Z0-9\s-]/', '', $text);
-    $text = preg_replace('/[\s-]+/', '-', $text);
-    $text = trim($text, '-');
-    return strtolower($text);
+    $text = (string)preg_replace('/[^a-zA-Z0-9\s-]/', '', $text);
+    $text = (string)preg_replace('/[\s-]+/', '-', $text);
+    return strtolower(trim($text, '-'));
 }
 
 /**
  * Convert hex color to rgba color string
  */
-function hex2rgba($hex, $opacity) {
-    $hex = str_replace("#", "", $hex);
-    if (strlen($hex) == 3) {
-        $r = hexdec(substr($hex, 0, 1) . substr($hex, 0, 1));
-        $g = hexdec(substr($hex, 1, 1) . substr($hex, 1, 1));
-        $b = hexdec(substr($hex, 2, 1) . substr($hex, 2, 1));
+function hex2rgba(string $hex, float $opacity): string {
+    $clean_hex = str_replace("#", "", $hex);
+    if (strlen($clean_hex) === 3) {
+        $r = hexdec(substr($clean_hex, 0, 1) . substr($clean_hex, 0, 1));
+        $g = hexdec(substr($clean_hex, 1, 1) . substr($clean_hex, 1, 1));
+        $b = hexdec(substr($clean_hex, 2, 1) . substr($clean_hex, 2, 1));
+    } elseif (strlen($clean_hex) === 6) {
+        $r = hexdec(substr($clean_hex, 0, 2));
+        $g = hexdec(substr($clean_hex, 2, 2));
+        $b = hexdec(substr($clean_hex, 4, 2));
     } else {
-        $r = hexdec(substr($hex, 0, 2));
-        $g = hexdec(substr($hex, 2, 2));
-        $b = hexdec(substr($hex, 4, 2));
+        $r = 37; $g = 99; $b = 235;
     }
     return "rgba($r, $g, $b, $opacity)";
 }
-

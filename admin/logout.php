@@ -1,10 +1,21 @@
 <?php
-require_once '../includes/auth.php';
+declare(strict_types=1);
+
+require_once __DIR__ . '/../includes/auth.php';
+
+// Validate CSRF token via POST or GET parameter to prevent Logout CSRF attacks
+$token = $_POST['csrf_token'] ?? $_GET['csrf'] ?? null;
+
+if (!verify_csrf_token($token)) {
+    // If CSRF verification failed, do not destroy session; redirect safely
+    header("Location: index.php");
+    exit();
+}
 
 // Unset all session variables
-$_SESSION = array();
+$_SESSION = [];
 
-// If it's desired to kill the session, also delete the session cookie.
+// Delete session cookie
 if (ini_get("session.use_cookies")) {
     $params = session_get_cookie_params();
     setcookie(session_name(), '', time() - 42000,

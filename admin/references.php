@@ -55,31 +55,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         ]);
                         $success_message = 'Referans başarıyla eklendi.';
                     } else {
-                        $id = intval($_POST['id']);
-                        $stmt = $pdo->prepare("UPDATE `references` SET name = :name, title = :title, title_en = :title_en, company = :company, contact_info = :contact_info, display_order = :display_order WHERE id = :id");
-                        $stmt->execute([
-                            'name' => $name,
-                            'title' => $title,
-                            'title_en' => $title_en,
-                            'company' => $company,
-                            'contact_info' => $contact_info,
-                            'display_order' => $display_order,
-                            'id' => $id
-                        ]);
-                        $success_message = 'Referans başarıyla güncellendi.';
+                        $id = intval($_POST['id'] ?? 0);
+                        if ($id <= 0) {
+                            $error_message = 'Gecersiz referans ID.';
+                        } else {
+                            $stmt = $pdo->prepare("UPDATE `references` SET name = :name, title = :title, title_en = :title_en, company = :company, contact_info = :contact_info, display_order = :display_order WHERE id = :id");
+                            $stmt->execute([
+                                'name' => $name,
+                                'title' => $title,
+                                'title_en' => $title_en,
+                                'company' => $company,
+                                'contact_info' => $contact_info,
+                                'display_order' => $display_order,
+                                'id' => $id
+                            ]);
+                            $success_message = 'Referans basariyla guncellendi.';
+                        }
                     }
-                } catch (Exception $e) {
-                    $error_message = 'Hata: ' . $e->getMessage();
+                } catch (Throwable $e) {
+                    error_log("Reference update error: " . $e->getMessage());
+                    $error_message = 'Referans kaydedilirken bir hata olustu.';
                 }
             }
         } elseif ($action === 'delete') {
-            $id = intval($_POST['id']);
-            try {
-                $stmt = $pdo->prepare("DELETE FROM `references` WHERE id = :id");
-                $stmt->execute(['id' => $id]);
-                $success_message = 'Referans başarıyla silindi.';
-            } catch (Exception $e) {
-                $error_message = 'Hata: ' . $e->getMessage();
+            $id = intval($_POST['id'] ?? 0);
+            if ($id <= 0) {
+                $error_message = 'Gecersiz referans ID.';
+            } else {
+                try {
+                    $stmt = $pdo->prepare("DELETE FROM `references` WHERE id = :id");
+                    $stmt->execute(['id' => $id]);
+                    $success_message = 'Referans basariyla silindi.';
+                } catch (Throwable $e) {
+                    error_log("Reference delete error: " . $e->getMessage());
+                    $error_message = 'Referans silinirken bir hata olustu.';
+                }
             }
         }
     }

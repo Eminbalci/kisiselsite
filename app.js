@@ -113,7 +113,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 const result = await response.json();
                 
                 statusDiv.style.display = "block";
-                statusDiv.innerHTML = result.message;
+                statusDiv.textContent = result.message;
                 
                 if (result.success) {
                     statusDiv.style.color = "#10b981"; // Success green
@@ -124,7 +124,7 @@ document.addEventListener("DOMContentLoaded", () => {
             } catch (error) {
                 statusDiv.style.display = "block";
                 statusDiv.style.color = "#ef4444";
-                statusDiv.innerHTML = "Bir hata oluştu. Lütfen tekrar deneyin. / An error occurred. Please try again.";
+                statusDiv.textContent = "Bir hata oluştu. Lütfen tekrar deneyin. / An error occurred. Please try again.";
             } finally {
                 submitBtn.disabled = false;
                 submitBtn.innerHTML = submitBtn.getAttribute("data-original-text") || "Gönder";

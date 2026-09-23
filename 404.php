@@ -1,4 +1,5 @@
 <?php
+http_response_code(404);
 require_once 'includes/db.php';
 require_once 'includes/functions.php';
 
@@ -38,16 +39,16 @@ $site_url = $protocol . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname($_SERVER['
     <!-- Dynamic Theme Colors -->
     <style>
     :root {
-        --primary: <?php echo escape($settings['theme_color'] ?? '#d97706'); ?>;
-        --primary-glow: <?php echo hex2rgba($settings['theme_color'] ?? '#d97706', 0.35); ?>;
-        --secondary: <?php echo escape($settings['theme_secondary_color'] ?? '#fbbf24'); ?>;
-        --secondary-glow: <?php echo hex2rgba($settings['theme_secondary_color'] ?? '#fbbf24', 0.35); ?>;
+        --primary: <?php echo escape(sanitize_hex_color($settings['theme_color'] ?? '#d97706', '#d97706')); ?>;
+        --primary-glow: <?php echo hex2rgba(sanitize_hex_color($settings['theme_color'] ?? '#d97706', '#d97706'), 0.35); ?>;
+        --secondary: <?php echo escape(sanitize_hex_color($settings['theme_secondary_color'] ?? '#fbbf24', '#fbbf24')); ?>;
+        --secondary-glow: <?php echo hex2rgba(sanitize_hex_color($settings['theme_secondary_color'] ?? '#fbbf24', '#fbbf24'), 0.35); ?>;
     }
     html.light-theme, body.light-theme {
-        --primary: <?php echo escape($settings['theme_color_light'] ?? '#2563eb'); ?>;
-        --primary-glow: <?php echo hex2rgba($settings['theme_color_light'] ?? '#2563eb', 0.35); ?>;
-        --secondary: <?php echo escape($settings['theme_secondary_color_light'] ?? '#60a5fa'); ?>;
-        --secondary-glow: <?php echo hex2rgba($settings['theme_secondary_color_light'] ?? '#60a5fa', 0.35); ?>;
+        --primary: <?php echo escape(sanitize_hex_color($settings['theme_color_light'] ?? '#2563eb', '#2563eb')); ?>;
+        --primary-glow: <?php echo hex2rgba(sanitize_hex_color($settings['theme_color_light'] ?? '#2563eb', '#2563eb'), 0.35); ?>;
+        --secondary: <?php echo escape(sanitize_hex_color($settings['theme_secondary_color_light'] ?? '#60a5fa', '#60a5fa')); ?>;
+        --secondary-glow: <?php echo hex2rgba(sanitize_hex_color($settings['theme_secondary_color_light'] ?? '#60a5fa', '#60a5fa'), 0.35); ?>;
     }
     
     .error-container {

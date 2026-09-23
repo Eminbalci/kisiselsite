@@ -8,22 +8,38 @@ RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteRule ^proje/([^/]+)/?$ project.php?slug=$1 [L,QSA]
 
+# Route clean blog URLs (e.g., /blog/slug) to blog.php?slug=slug
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^blog/([^/]+)/?$ blog.php?slug=$1 [L,QSA]
+
 # Custom 404 Error Page
 ErrorDocument 404 /404.php
 
-# PHP configurations for Apache mod_php environments
-<IfModule mod_php7.c>
-  php_value upload_max_filesize 1000M
-  php_value post_max_size 1000M
-  php_value memory_limit 1024M
-  php_value max_execution_time 3600
-  php_value max_input_time 3600
-</IfModule>
-<IfModule mod_php.c>
-  php_value upload_max_filesize 1000M
-  php_value post_max_size 1000M
-  php_value memory_limit 1024M
-  php_value max_execution_time 3600
-  php_value max_input_time 3600
+# Security Headers
+<IfModule mod_headers.c>
+  Header set X-Content-Type-Options "nosniff"
+  Header set X-Frame-Options "SAMEORIGIN"
+  Header set Referrer-Policy "strict-origin-when-cross-origin"
 </IfModule>
 
+# Block access to hidden and sensitive files
+<FilesMatch "(\.(bak|config|sql|ini|log|sh|inc|swp|dist|env|db|sqlite|sqlite3)|~)$">
+  Require all denied
+</FilesMatch>
+
+# PHP configurations for Apache mod_php environments
+<IfModule mod_php7.c>
+  php_value upload_max_filesize 2048M
+  php_value post_max_size 2050M
+  php_value memory_limit 2560M
+  php_value max_execution_time 7200
+  php_value max_input_time 7200
+</IfModule>
+<IfModule mod_php.c>
+  php_value upload_max_filesize 2048M
+  php_value post_max_size 2050M
+  php_value memory_limit 2560M
+  php_value max_execution_time 7200
+  php_value max_input_time 7200
+</IfModule>
