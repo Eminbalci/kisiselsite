@@ -3,6 +3,35 @@ RewriteEngine On
 # Route sitemap.xml request to sitemap.php
 RewriteRule ^sitemap\.xml$ sitemap.php [L]
 
+# Route privacy.html request to dynamic privacy.php
+RewriteRule ^privacy\.html$ privacy.php [L,QSA]
+
+<Files "privacy.html">
+  <IfModule mod_php.c>
+    SetHandler application/x-httpd-php
+  </IfModule>
+  <IfModule mod_php7.c>
+    SetHandler application/x-httpd-php
+  </IfModule>
+  <IfModule mod_php8.c>
+    SetHandler application/x-httpd-php
+  </IfModule>
+</Files>
+
+# Route project-specific privacy policy URLs (e.g., /privacy/bal-gamepad)
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^privacy/([^/]+)/?$ privacy.php?project=$1 [L,QSA]
+
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^gizlilik-politikasi/([^/]+)/?$ privacy.php?project=$1 [L,QSA]
+
+# Route clean general privacy policy URLs
+RewriteRule ^privacy/?$ privacy.php [L]
+RewriteRule ^gizlilik-politikasi/?$ privacy.php [L]
+RewriteRule ^privacy-policy/?$ privacy.php [L]
+
 # Route clean project URLs (e.g., /proje/yemeksiparis) to project.php?slug=yemeksiparis
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
@@ -13,6 +42,9 @@ RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteRule ^blog/([^/]+)/?$ blog.php?slug=$1 [L,QSA]
 
+# Disable directory listing globally
+Options -Indexes
+
 # Custom 404 Error Page
 ErrorDocument 404 /404.php
 
@@ -21,11 +53,20 @@ ErrorDocument 404 /404.php
   Header set X-Content-Type-Options "nosniff"
   Header set X-Frame-Options "SAMEORIGIN"
   Header set Referrer-Policy "strict-origin-when-cross-origin"
+  Header set X-XSS-Protection "1; mode=block"
+  Header set Permissions-Policy "geolocation=(), microphone=(), camera=()"
+  Header set X-Permitted-Cross-Domain-Policies "none"
 </IfModule>
 
 # Block access to hidden and sensitive files
-<FilesMatch "(\.(bak|config|sql|ini|log|sh|inc|swp|dist|env|db|sqlite|sqlite3)|~)$">
-  Require all denied
+<FilesMatch "(^\.|\.(bak|config|sql|ini|log|sh|inc|swp|dist|env|db|sqlite|sqlite3|lock|git|yml|yaml)|~)$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order deny,allow
+    Deny from all
+  </IfModule>
 </FilesMatch>
 
 # PHP configurations for Apache mod_php environments
@@ -37,6 +78,13 @@ ErrorDocument 404 /404.php
   php_value max_input_time 7200
 </IfModule>
 <IfModule mod_php.c>
+  php_value upload_max_filesize 2048M
+  php_value post_max_size 2050M
+  php_value memory_limit 2560M
+  php_value max_execution_time 7200
+  php_value max_input_time 7200
+</IfModule>
+<IfModule mod_php8.c>
   php_value upload_max_filesize 2048M
   php_value post_max_size 2050M
   php_value memory_limit 2560M

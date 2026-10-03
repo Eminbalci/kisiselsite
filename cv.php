@@ -1,12 +1,11 @@
 <?php
-require_once 'includes/db.php';
-require_once 'includes/functions.php';
+declare(strict_types=1);
+
+require_once __DIR__ . '/includes/db.php';
+require_once __DIR__ . '/includes/functions.php';
 
 // Dil kontrolü
-$lang = isset($_GET['lang']) ? $_GET['lang'] : (isset($_SESSION['lang']) ? $_SESSION['lang'] : 'tr');
-if (!in_array($lang, ['tr', 'en'])) {
-    $lang = 'tr';
-}
+$lang = get_lang();
 
 $settings = get_settings($pdo);
 
@@ -32,17 +31,15 @@ foreach ($all_skills as $skill) {
     $skills_by_category[$skill['category']][] = $skill;
 }
 
-// Çeviri yardımcı fonksiyonu
-if (!function_exists('t')) {
-    function t($tr, $en) {
-        return __((string)$tr, (string)$en);
-    }
-}
-
 // Tarih çeviri yardımcı fonksiyonu (Türkçe ay isimlerini İngilizceye çevirir)
-function translate_date_string($date_str) {
-    global $lang;
-    if ($lang !== 'en') return $date_str;
+function translate_date_string(?string $date_str): string {
+    if (empty($date_str)) {
+        return '';
+    }
+    $lang = get_lang();
+    if ($lang !== 'en') {
+        return $date_str;
+    }
     
     $tr_months = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık', 'Devam Ediyor', 'Yatay Geçiş'];
     $en_months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December', 'Present', 'Transferred'];
@@ -56,14 +53,13 @@ function translate_date_string($date_str) {
 }
 
 // İsim, Ünvan vb.
-$name = t($settings['admin_name'] ?? 'İsimsiz', $settings['admin_name_en'] ?? '');
-$title = t($settings['admin_title'] ?? '', $settings['admin_title_en'] ?? '');
-$about = t($settings['about_text'] ?? '', $settings['about_text_en'] ?? '');
+$name = __((string)($settings['admin_name'] ?? 'İsimsiz'), (string)($settings['admin_name_en'] ?? ''));
+$title = __((string)($settings['admin_title'] ?? ''), (string)($settings['admin_title_en'] ?? ''));
+$about = __((string)($settings['about_text'] ?? ''), (string)($settings['about_text_en'] ?? ''));
 
-$email = $settings['email'] ?? '';
-$linkedin = $settings['linkedin_link'] ?? '';
-$github = $settings['github_link'] ?? '';
-
+$email = (string)($settings['email'] ?? '');
+$linkedin = (string)($settings['linkedin_link'] ?? '');
+$github = (string)($settings['github_link'] ?? '');
 ?>
 <!DOCTYPE html>
 <html lang="<?php echo $lang; ?>">
@@ -119,13 +115,13 @@ $github = $settings['github_link'] ?? '';
             <?php foreach ($experience as $exp): ?>
                 <div class="cv-item">
                     <div class="cv-item-header">
-                        <span class="cv-item-title"><?php echo escape(t($exp['title'], $exp['title_en'])); ?></span>
-                        <span class="cv-item-date"><?php echo escape(translate_date_string($exp['date_range'])); ?></span>
+                        <span class="cv-item-title"><?php echo escape(__((string)$exp['title'], (string)($exp['title_en'] ?? ''))); ?></span>
+                        <span class="cv-item-date"><?php echo escape(translate_date_string((string)$exp['date_range'])); ?></span>
                     </div>
-                    <div class="cv-item-subtitle"><?php echo escape(t($exp['institution'], $exp['institution_en'])); ?></div>
+                    <div class="cv-item-subtitle"><?php echo escape(__((string)$exp['institution'], (string)($exp['institution_en'] ?? ''))); ?></div>
                     <?php if (!empty($exp['description'])): ?>
                         <div class="cv-item-desc">
-                            <?php echo nl2br(escape(t($exp['description'], $exp['description_en']))); ?>
+                            <?php echo nl2br(escape(__((string)$exp['description'], (string)($exp['description_en'] ?? '')))); ?>
                         </div>
                     <?php endif; ?>
                 </div>
@@ -141,13 +137,13 @@ $github = $settings['github_link'] ?? '';
             <?php foreach ($education as $edu): ?>
                 <div class="cv-item">
                     <div class="cv-item-header">
-                        <span class="cv-item-title"><?php echo escape(t($edu['title'], $edu['title_en'])); ?></span>
-                        <span class="cv-item-date"><?php echo escape(translate_date_string($edu['date_range'])); ?></span>
+                        <span class="cv-item-title"><?php echo escape(__((string)$edu['title'], (string)($edu['title_en'] ?? ''))); ?></span>
+                        <span class="cv-item-date"><?php echo escape(translate_date_string((string)$edu['date_range'])); ?></span>
                     </div>
-                    <div class="cv-item-subtitle"><?php echo escape(t($edu['institution'], $edu['institution_en'])); ?></div>
+                    <div class="cv-item-subtitle"><?php echo escape(__((string)$edu['institution'], (string)($edu['institution_en'] ?? ''))); ?></div>
                     <?php if (!empty($edu['description'])): ?>
                         <div class="cv-item-desc">
-                            <?php echo nl2br(escape(t($edu['description'], $edu['description_en']))); ?>
+                            <?php echo nl2br(escape(__((string)$edu['description'], (string)($edu['description_en'] ?? '')))); ?>
                         </div>
                     <?php endif; ?>
                 </div>
@@ -179,7 +175,7 @@ $github = $settings['github_link'] ?? '';
                     <?php endif; ?>
                     <?php if (!empty($proj['description'])): ?>
                         <div class="cv-item-desc">
-                            <?php echo nl2br(escape(t($proj['description'], $proj['description_en'] ?? ''))); ?>
+                            <?php echo nl2br(escape(__((string)$proj['description'], (string)($proj['description_en'] ?? '')))); ?>
                         </div>
                     <?php endif; ?>
                 </div>
@@ -199,7 +195,7 @@ $github = $settings['github_link'] ?? '';
             <?php foreach ($certificates as $cert): ?>
                 <div class="cv-item">
                     <div class="cv-item-header">
-                        <span class="cv-item-title"><?php echo escape(t($cert['title'], $cert['title_en'] ?? '')); ?></span>
+                        <span class="cv-item-title"><?php echo escape(__((string)$cert['title'], (string)($cert['title_en'] ?? ''))); ?></span>
                         <span class="cv-item-date"><?php 
                             $ts = strtotime($cert['date_issued']);
                             echo escape($ts ? date('m/Y', $ts) : translate_date_string($cert['date_issued'])); 
@@ -271,8 +267,8 @@ $github = $settings['github_link'] ?? '';
                         <div class="cv-skill-list">
                             <?php 
                                 $skill_names = array_map(function($s) {
-                                    $name = escape(t($s['name'], $s['name_en'] ?? ''));
-                                    $percentage = escape($s['percentage']);
+                                    $name = escape(__((string)$s['name'], (string)($s['name_en'] ?? '')));
+                                    $percentage = escape((string)$s['percentage']);
                                     return $name . ' (' . $percentage . '/100)';
                                 }, $skills);
                                 echo implode(' • ', $skill_names);
@@ -299,7 +295,7 @@ $github = $settings['github_link'] ?? '';
                         <div class="cv-skill-category" style="font-weight: 600;"><?php echo escape($ref['name']); ?></div>
                         <div class="cv-skill-list" style="font-size: 9pt;">
                             <?php if (!empty($ref['title']) || !empty($ref['company'])): ?>
-                                <?php echo escape(t($ref['title'], $ref['title_en'] ?? '')); ?>
+                                <?php echo escape(__((string)$ref['title'], (string)($ref['title_en'] ?? ''))); ?>
                                 <?php echo (!empty($ref['title']) && !empty($ref['company'])) ? ' - ' : ''; ?>
                                 <?php echo escape($ref['company']); ?><br>
                             <?php endif; ?>

@@ -10,6 +10,33 @@ if (basename($_SERVER['PHP_SELF']) === basename(__FILE__)) {
 require_once __DIR__ . '/auth.php';
 
 /**
+ * Safely generate normalized site base URL, preventing Host Header injection
+ */
+function get_site_url(): string {
+    $is_https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || (isset($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443)
+        || (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https');
+    $protocol = $is_https ? 'https' : 'http';
+
+    $raw_host = (string)($_SERVER['HTTP_HOST'] ?? 'localhost');
+    $clean_host = preg_match('/^[a-zA-Z0-9.:-]+$/', $raw_host) ? $raw_host : 'localhost';
+
+    $php_self = $_SERVER['PHP_SELF'] ?? '/';
+    $dir = dirname($php_self);
+    $script_dir = rtrim(str_replace('\\', '/', $dir), '/');
+    if ($script_dir === '.' || $script_dir === '/' || $script_dir === '') {
+        $script_dir = '';
+    }
+    if (str_ends_with($script_dir, '/admin')) {
+        $script_dir = substr($script_dir, 0, -6);
+    } elseif (str_ends_with($script_dir, '/api')) {
+        $script_dir = substr($script_dir, 0, -4);
+    }
+
+    return $protocol . '://' . $clean_host . $script_dir;
+}
+
+/**
  * Get current language (tr/en)
  */
 function get_lang(): string {
@@ -516,4 +543,107 @@ function hex2rgba(string $hex, float $opacity): string {
         $r = 37; $g = 99; $b = 235;
     }
     return "rgba($r, $g, $b, $opacity)";
+}
+
+/**
+ * Emit hardened HTTP security headers if not already sent
+ */
+function send_security_headers(): void {
+    if (!headers_sent()) {
+        header('X-Content-Type-Options: nosniff');
+        header('X-Frame-Options: SAMEORIGIN');
+        header('Referrer-Policy: strict-origin-when-cross-origin');
+        header('X-XSS-Protection: 1; mode=block');
+        header('Permissions-Policy: geolocation=(), microphone=(), camera=()');
+        header('X-Permitted-Cross-Domain-Policies: none');
+    }
+}
+
+// Automatically emit security headers across all requests
+send_security_headers();
+
+/**
+ * Safely extract and validate client IP address, preventing header spoofing
+ */
+if (!function_exists('get_client_ip')) {
+    function get_client_ip(): string {
+        $remote_addr = (string)($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1');
+        if (filter_var($remote_addr, FILTER_VALIDATE_IP)) {
+            return $remote_addr;
+        }
+        return '127.0.0.1';
+    }
+}
+
+/**
+ * Check persistent IP rate limit and cooldown timeout for contact form submissions
+ *
+ * @param PDO $pdo Active PDO instance
+ * @param string $ip Client IP address
+ * @param int $cooldown_seconds Minimum seconds required between consecutive messages (default: 60)
+ * @param int $max_per_hour Maximum allowed messages per 1-hour window (default: 5)
+ * @return array{allowed: bool, retry_after: int, reason: string}
+ */
+function check_contact_rate_limit(
+    PDO $pdo,
+    string $ip,
+    int $cooldown_seconds = 60,
+    int $max_per_hour = 5
+): array {
+    try {
+        $one_hour_ago = date('Y-m-d H:i:s', time() - 3600);
+
+        // Fetch recent messages sent from this IP in the last 1-hour window
+        $stmt = $pdo->prepare("SELECT date_sent FROM messages WHERE ip_address = :ip AND date_sent >= :one_hour_ago ORDER BY date_sent DESC");
+        $stmt->execute([
+            'ip' => $ip,
+            'one_hour_ago' => $one_hour_ago
+        ]);
+        $rows = $stmt->fetchAll(PDO::FETCH_COLUMN);
+
+        $count = count($rows);
+
+        // Check 1: Consecutive submission cooldown timeout
+        if ($count > 0) {
+            $last_sent_str = (string)$rows[0];
+            $last_sent_time = strtotime($last_sent_str);
+            if ($last_sent_time !== false) {
+                $elapsed = time() - $last_sent_time;
+                if ($elapsed < $cooldown_seconds) {
+                    $retry_after = max(1, $cooldown_seconds - $elapsed);
+                    return [
+                        'allowed' => false,
+                        'retry_after' => $retry_after,
+                        'reason' => 'cooldown'
+                    ];
+                }
+            }
+        }
+
+        // Check 2: Hourly rate limit threshold
+        if ($count >= $max_per_hour) {
+            $oldest_in_window = strtotime((string)end($rows));
+            $retry_after = ($oldest_in_window !== false)
+                ? max(1, 3600 - (time() - $oldest_in_window))
+                : 3600;
+            return [
+                'allowed' => false,
+                'retry_after' => $retry_after,
+                'reason' => 'hourly_limit'
+            ];
+        }
+
+        return [
+            'allowed' => true,
+            'retry_after' => 0,
+            'reason' => ''
+        ];
+    } catch (Throwable $e) {
+        error_log("check_contact_rate_limit error: " . $e->getMessage());
+        return [
+            'allowed' => true,
+            'retry_after' => 0,
+            'reason' => ''
+        ];
+    }
 }

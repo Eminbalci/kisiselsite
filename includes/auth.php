@@ -37,9 +37,22 @@ function init_session(): void {
 // Start secure session
 init_session();
 
+/**
+ * Safely extract and validate client IP address, preventing header spoofing
+ */
+if (!function_exists('get_client_ip')) {
+    function get_client_ip(): string {
+        $remote_addr = (string)($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1');
+        if (filter_var($remote_addr, FILTER_VALIDATE_IP)) {
+            return $remote_addr;
+        }
+        return '127.0.0.1';
+    }
+}
+
 // Session Hijacking and Expiration Protection for Admin
 if (isset($_SESSION['admin_logged_in']) && $_SESSION['admin_logged_in'] === true) {
-    $remote_ip = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+    $remote_ip = get_client_ip();
     $user_agent = $_SERVER['HTTP_USER_AGENT'] ?? 'UnknownAgent';
     
     // Subnet mask for IPv4 (first 2 octets) or IPv6 prefix to handle mobile IP roaming smoothly

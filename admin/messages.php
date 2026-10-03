@@ -24,16 +24,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt = $pdo->prepare("DELETE FROM messages WHERE id = :id");
                 $stmt->execute(['id' => $id]);
                 $success_message = 'Mesaj başarıyla silindi.';
-            } catch (Exception $e) {
-                $error_message = 'Hata: ' . $e->getMessage();
+            } catch (Throwable $e) {
+                error_log("Message delete error: " . $e->getMessage());
+                $error_message = 'Mesaj silinirken bir hata oluştu.';
             }
         } elseif ($action === 'mark_read') {
             $id = intval($_POST['id']);
             try {
                 $stmt = $pdo->prepare("UPDATE messages SET is_read = 1 WHERE id = :id");
                 $stmt->execute(['id' => $id]);
-            } catch (Exception $e) {
-                $error_message = 'Hata: ' . $e->getMessage();
+            } catch (Throwable $e) {
+                error_log("Message mark read error: " . $e->getMessage());
+                $error_message = 'Mesaj durumu güncellenirken bir hata oluştu.';
             }
         }
     }
@@ -95,7 +97,7 @@ $token = generate_csrf_token();
         </div>
         <div class="user-info">
             <span>Hoş geldiniz, <strong><?php echo escape($_SESSION['admin_username']); ?></strong></span>
-            <a href="logout.php" class="btn btn-sm btn-danger">Çıkış Yap</a>
+            <a href="logout.php?csrf=<?php echo urlencode(generate_csrf_token()); ?>" class="btn btn-sm btn-danger">Çıkış Yap</a>
         </div>
     </header>
 
@@ -164,6 +166,9 @@ $token = generate_csrf_token();
                                 <div>
                                     <span class="msg-sender"><?php echo escape($msg['name']); ?></span> 
                                     (<?php echo escape($msg['email']); ?>)
+                                    <?php if (!empty($msg['ip_address'])): ?>
+                                        <span style="font-size: 0.8rem; color: var(--text-muted); margin-left: 8px;">• IP: <?php echo escape($msg['ip_address']); ?></span>
+                                    <?php endif; ?>
                                 </div>
                                 <div>
                                     <?php echo date('d.m.Y H:i', strtotime($msg['date_sent'])); ?>

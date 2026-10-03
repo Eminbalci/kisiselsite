@@ -104,6 +104,7 @@ document.addEventListener("DOMContentLoaded", () => {
             
             const formData = new FormData(contactForm);
             
+            let countdownSeconds = 0;
             try {
                 const response = await fetch("api/contact.php", {
                     method: "POST",
@@ -118,16 +119,45 @@ document.addEventListener("DOMContentLoaded", () => {
                 if (result.success) {
                     statusDiv.style.color = "#10b981"; // Success green
                     contactForm.reset();
+                    countdownSeconds = 60; // 60s cooldown after successful submission
                 } else {
                     statusDiv.style.color = "#ef4444"; // Error red
+                    if (result.retry_after && result.retry_after > 0) {
+                        countdownSeconds = parseInt(result.retry_after, 10);
+                    }
                 }
             } catch (error) {
                 statusDiv.style.display = "block";
                 statusDiv.style.color = "#ef4444";
                 statusDiv.textContent = "Bir hata oluştu. Lütfen tekrar deneyin. / An error occurred. Please try again.";
             } finally {
-                submitBtn.disabled = false;
-                submitBtn.innerHTML = submitBtn.getAttribute("data-original-text") || "Gönder";
+                if (countdownSeconds > 0) {
+                    submitBtn.disabled = true;
+                    let remaining = countdownSeconds;
+                    const originalText = submitBtn.getAttribute("data-original-text") || "Gönder";
+                    
+                    if (window._contactCooldownInterval) {
+                        clearInterval(window._contactCooldownInterval);
+                    }
+                    
+                    const updateCountdown = () => {
+                        if (remaining > 0) {
+                            submitBtn.innerHTML = `Lütfen bekleyin (${remaining}s) / Wait (${remaining}s)`;
+                            remaining--;
+                        } else {
+                            clearInterval(window._contactCooldownInterval);
+                            window._contactCooldownInterval = null;
+                            submitBtn.disabled = false;
+                            submitBtn.innerHTML = originalText;
+                        }
+                    };
+                    
+                    updateCountdown();
+                    window._contactCooldownInterval = setInterval(updateCountdown, 1000);
+                } else {
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = submitBtn.getAttribute("data-original-text") || "Gönder";
+                }
             }
         });
         

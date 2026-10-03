@@ -29,6 +29,9 @@ $edit_link = '';
 $edit_image = '';
 $edit_slug = '';
 $edit_category = '';
+$edit_has_privacy_policy = 0;
+$edit_privacy_policy = '';
+$edit_privacy_policy_en = '';
 $project_images = [];
 $uploaded_project_files = [];
 
@@ -44,7 +47,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!verify_csrf_token($csrf_token)) {
             $error_message = 'Güvenlik doğrulaması başarısız (CSRF).';
         } else {
-            if ($action === 'add') {
+            if ($action === 'toggle_privacy') {
+                $toggle_id = intval($_POST['id'] ?? 0);
+                if ($toggle_id <= 0) {
+                    $error_message = 'Geçersiz proje kimliği.';
+                } else {
+                    try {
+                        $stmt = $pdo->prepare("UPDATE portfolio SET has_privacy_policy = CASE WHEN has_privacy_policy = 1 THEN 0 ELSE 1 END WHERE id = :id");
+                        $stmt->execute(['id' => $toggle_id]);
+                        if ($stmt->rowCount() > 0) {
+                            $success_message = 'Gizlilik politikası sayfası durumu başarıyla güncellendi.';
+                        } else {
+                            $error_message = 'Güncellenecek proje bulunamadı.';
+                        }
+                    } catch (Throwable $e) {
+                        error_log("Privacy policy toggle error: " . $e->getMessage());
+                        $error_message = 'Gizlilik politikası durumu güncellenirken bir hata oluştu.';
+                    }
+                }
+            } elseif ($action === 'add') {
             $title = trim($_POST['title']);
             $title_en = trim($_POST['title_en'] ?? '');
             if (empty($title_en) && !empty($title)) $title_en = auto_translate($title, 'tr', 'en');
@@ -57,6 +78,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $project_link = sanitize_url(trim($_POST['project_link'] ?? ''));
             $slug = trim($_POST['slug']);
             $category = trim($_POST['category']);
+            $has_privacy_policy = isset($_POST['has_privacy_policy']) ? 1 : 0;
+            $privacy_policy = trim($_POST['privacy_policy'] ?? '');
+            $privacy_policy_en = trim($_POST['privacy_policy_en'] ?? '');
+            if (empty($privacy_policy_en) && !empty($privacy_policy)) {
+                $privacy_policy_en = auto_translate($privacy_policy, 'tr', 'en');
+            }
             
             if (empty($slug)) {
                 $slug = slugify($title);
@@ -86,7 +113,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $file_path = handle_file_upload($_FILES['project_file']);
                     }
                     
-                    $stmt = $pdo->prepare("INSERT INTO portfolio (title, title_en, description, description_en, content, content_en, file_path, image_path, project_link, slug, category) VALUES (:title, :title_en, :description, :description_en, :content, :content_en, :file_path, :image_path, :project_link, :slug, :category)");
+                    $stmt = $pdo->prepare("INSERT INTO portfolio (title, title_en, description, description_en, content, content_en, file_path, image_path, project_link, slug, category, has_privacy_policy, privacy_policy, privacy_policy_en) VALUES (:title, :title_en, :description, :description_en, :content, :content_en, :file_path, :image_path, :project_link, :slug, :category, :has_privacy_policy, :privacy_policy, :privacy_policy_en)");
                     $stmt->execute([
                         'title' => $title,
                         'title_en' => $title_en,
@@ -98,7 +125,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'image_path' => $uploaded_file,
                         'project_link' => $project_link,
                         'slug' => $slug,
-                        'category' => $category
+                        'category' => $category,
+                        'has_privacy_policy' => $has_privacy_policy,
+                        'privacy_policy' => $privacy_policy,
+                        'privacy_policy_en' => $privacy_policy_en
                     ]);
                     $project_id = $pdo->lastInsertId();
                     
@@ -232,6 +262,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $project_link = sanitize_url(trim($_POST['project_link'] ?? ''));
             $slug = trim($_POST['slug']);
             $category = trim($_POST['category']);
+            $has_privacy_policy = isset($_POST['has_privacy_policy']) ? 1 : 0;
+            $privacy_policy = trim($_POST['privacy_policy'] ?? '');
+            $privacy_policy_en = trim($_POST['privacy_policy_en'] ?? '');
+            if (empty($privacy_policy_en) && !empty($privacy_policy)) {
+                $privacy_policy_en = auto_translate($privacy_policy, 'tr', 'en');
+            }
             
             if (empty($slug)) {
                 $slug = slugify($title);
@@ -287,7 +323,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $file_path = $new_file;
                     }
                     
-                    $stmt = $pdo->prepare("UPDATE portfolio SET title = :title, title_en = :title_en, description = :description, description_en = :description_en, content = :content, content_en = :content_en, file_path = :file_path, image_path = :image_path, project_link = :project_link, slug = :slug, category = :category WHERE id = :id");
+                    $stmt = $pdo->prepare("UPDATE portfolio SET title = :title, title_en = :title_en, description = :description, description_en = :description_en, content = :content, content_en = :content_en, file_path = :file_path, image_path = :image_path, project_link = :project_link, slug = :slug, category = :category, has_privacy_policy = :has_privacy_policy, privacy_policy = :privacy_policy, privacy_policy_en = :privacy_policy_en WHERE id = :id");
                     $stmt->execute([
                         'title' => $title,
                         'title_en' => $title_en,
@@ -300,6 +336,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'project_link' => $project_link,
                         'slug' => $slug,
                         'category' => $category,
+                        'has_privacy_policy' => $has_privacy_policy,
+                        'privacy_policy' => $privacy_policy,
+                        'privacy_policy_en' => $privacy_policy_en,
                         'id' => $id
                     ]);
                     
@@ -566,6 +605,9 @@ if (isset($_GET['edit'])) {
         $edit_image = $project['image_path'];
         $edit_slug = $project['slug'];
         $edit_category = $project['category'] ?? '';
+        $edit_has_privacy_policy = intval($project['has_privacy_policy'] ?? 0);
+        $edit_privacy_policy = $project['privacy_policy'] ?? '';
+        $edit_privacy_policy_en = $project['privacy_policy_en'] ?? '';
         
         // Fetch project images
         $stmt_images = $pdo->prepare("SELECT * FROM project_images WHERE project_id = :project_id ORDER BY display_order ASC, id ASC");
@@ -614,7 +656,7 @@ $token = generate_csrf_token();
         </div>
         <div class="user-info">
             <span>Hoş geldiniz, <strong><?php echo escape($_SESSION['admin_username']); ?></strong></span>
-            <a href="logout.php" class="btn btn-sm btn-danger">Çıkış Yap</a>
+            <a href="logout.php?csrf=<?php echo urlencode(generate_csrf_token()); ?>" class="btn btn-sm btn-danger">Çıkış Yap</a>
         </div>
     </header>
 
@@ -730,6 +772,38 @@ $token = generate_csrf_token();
                             <textarea id="content_en" name="content_en" rows="8"><?php echo escape($edit_content_en); ?></textarea>
                         </div>
 
+                        <!-- Privacy Policy Settings Section -->
+                        <div class="form-group" style="border: 1px solid var(--border); border-radius: 8px; padding: 16px; background: rgba(217, 119, 6, 0.03); margin-top: 20px; margin-bottom: 20px;">
+                            <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; font-size: 1rem; font-weight: 700; color: var(--text);">
+                                <input type="checkbox" name="has_privacy_policy" id="has_privacy_policy" value="1" <?php echo $edit_has_privacy_policy ? 'checked' : ''; ?> onchange="document.getElementById('privacy_policy_fields').style.display = this.checked ? 'block' : 'none';" style="width: 18px; height: 18px;">
+                                <span>Bu Proje İçin Gizlilik Politikası Sayfası Aktif Olsun (Google Play / Web)</span>
+                            </label>
+                            <small class="form-text" style="color: var(--text-secondary); display: block; margin-top: 4px;">
+                                Etkinleştirildiğinde bu projeye özel gizlilik politikası URL'si (ör. <code>privacy.php?project=slug</code>) oluşturulur ve genel gizlilik sayfasındaki proje seçicide listelenir.
+                            </small>
+
+                            <?php if ($edit_mode && !empty($edit_slug)): ?>
+                                <div style="margin-top: 10px; font-size: 0.85rem;">
+                                    <a href="../privacy.php?project=<?php echo escape($edit_slug); ?>" target="_blank" style="color: var(--primary); text-decoration: underline; font-weight: 600;">
+                                        &rarr; Projenin Canlı Gizlilik Politikasını İncele (/privacy.php?project=<?php echo escape($edit_slug); ?>)
+                                    </a>
+                                </div>
+                            <?php endif; ?>
+
+                            <div id="privacy_policy_fields" style="display: <?php echo $edit_has_privacy_policy ? 'block' : 'none'; ?>; margin-top: 16px; border-top: 1px dashed var(--border); padding-top: 14px;">
+                                <div class="form-group">
+                                    <label for="privacy_policy">Projeye Özel Gizlilik Politikası Metni (TR)</label>
+                                    <textarea id="privacy_policy" name="privacy_policy" rows="6" placeholder="Bu projeye veya mobil uygulamaya özel izinler, veri politikası veya açıklamaları buraya yazabilirsiniz. Boş bırakırsanız genel mobil uygulama politikası şablonu proje başlığıyla görüntülenir..."><?php echo escape($edit_privacy_policy); ?></textarea>
+                                    <small class="form-text" style="color: var(--text-secondary);">Boş bırakılırsa standart Google Play uyumlu şablon kullanılır.</small>
+                                </div>
+
+                                <div class="form-group">
+                                    <label for="privacy_policy_en">Projeye Özel Gizlilik Politikası Metni (EN)</label>
+                                    <textarea id="privacy_policy_en" name="privacy_policy_en" rows="6" placeholder="Optional custom English privacy policy. If left blank, it will be automatically translated from Turkish or fall back to default template..."><?php echo escape($edit_privacy_policy_en); ?></textarea>
+                                </div>
+                            </div>
+                        </div>
+
                         <div class="form-group">
                             <label for="image">Proje Görseli <?php echo $edit_mode ? '(Değiştirmek istemiyorsanız boş bırakın)' : ''; ?></label>
                             <?php if ($edit_mode && !empty($edit_image)): ?>
@@ -834,12 +908,30 @@ $token = generate_csrf_token();
                                     <div class="portfolio-info">
                                         <h4><?php echo escape($item['title']); ?></h4>
                                         <p class="portfolio-desc-brief"><?php echo escape(mb_strimwidth($item['description'], 0, 80, '...')); ?></p>
+                                        
+                                        <div style="margin: 8px 0; font-size: 0.8rem; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                            <?php if (!empty($item['has_privacy_policy'])): ?>
+                                                <span style="background: rgba(16, 185, 129, 0.15); color: #10b981; padding: 2px 8px; border-radius: 4px; font-weight: 600; font-size: 0.75rem;">Gizlilik: Açık</span>
+                                                <a href="../privacy.php?project=<?php echo escape($item['slug']); ?>" target="_blank" style="color: var(--primary); text-decoration: underline; font-size: 0.75rem;">Sayfa &rarr;</a>
+                                            <?php else: ?>
+                                                <span style="background: rgba(156, 163, 175, 0.15); color: #9ca3af; padding: 2px 8px; border-radius: 4px; font-weight: 500; font-size: 0.75rem;">Gizlilik: Kapalı</span>
+                                            <?php endif; ?>
+                                            <form action="portfolio.php" method="POST" style="display:inline; margin:0;">
+                                                <input type="hidden" name="csrf_token" value="<?php echo escape($token); ?>">
+                                                <input type="hidden" name="action" value="toggle_privacy">
+                                                <input type="hidden" name="id" value="<?php echo (int)$item['id']; ?>">
+                                                <button type="submit" class="btn btn-xs" style="padding: 1px 6px; font-size: 0.7rem; background: transparent; border: 1px solid var(--border); color: var(--text-secondary); cursor: pointer;" title="Gizlilik politikasını aç veya kapat">
+                                                    <?php echo !empty($item['has_privacy_policy']) ? 'Kapat' : 'Aç'; ?>
+                                                </button>
+                                            </form>
+                                        </div>
+
                                         <div class="actions">
-                                            <a href="portfolio.php?edit=<?php echo $item['id']; ?>" class="btn btn-xs btn-primary-outline">Düzenle</a>
+                                            <a href="portfolio.php?edit=<?php echo (int)$item['id']; ?>" class="btn btn-xs btn-primary-outline">Düzenle</a>
                                             <form action="portfolio.php" method="POST" onsubmit="return confirm('Bu projeyi silmek istediğinize emin misiniz? Sildiğinizde resmi de kalıcı olarak silinecektir.');" style="display:inline;">
                                                 <input type="hidden" name="csrf_token" value="<?php echo escape($token); ?>">
                                                 <input type="hidden" name="action" value="delete">
-                                                <input type="hidden" name="id" value="<?php echo $item['id']; ?>">
+                                                <input type="hidden" name="id" value="<?php echo (int)$item['id']; ?>">
                                                 <button type="submit" class="btn btn-xs btn-danger-outline">Sil</button>
                                             </form>
                                         </div>

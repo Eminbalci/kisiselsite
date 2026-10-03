@@ -75,8 +75,7 @@ $stmt = $pdo->query("SELECT * FROM blog ORDER BY date_added DESC LIMIT 3");
 $blog_posts = $stmt->fetchAll();
 
 // Dynamic Site URL for SEO canonical and share tags
-$protocol = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? 'https' : 'http';
-$site_url = $protocol . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname($_SERVER['PHP_SELF']), '/\\');
+$site_url = get_site_url();
 ?>
 <!DOCTYPE html>
 <html lang="<?php echo $lang; ?>">
@@ -506,9 +505,15 @@ $site_url = $protocol . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname($_SERVER['
 
     <!-- Footer -->
     <footer>
-        <a href="https://github.com/Eminbalci/kisiselsite" target="_blank" rel="noopener noreferrer" style="color: inherit; text-decoration: none; cursor: pointer; transition: color 0.3s;" onmouseover="this.style.color='var(--primary)'" onmouseout="this.style.color='inherit'">
-            <p>&copy; <?php echo date('Y'); ?> <?php echo escape($settings['admin_name']); ?>. <?php echo __('Tüm Hakları Saklıdır.', 'All Rights Reserved.'); ?></p>
-        </a>
+        <p>
+            <a href="https://github.com/Eminbalci/kisiselsite" target="_blank" rel="noopener noreferrer" style="color: inherit; text-decoration: none; cursor: pointer; transition: color 0.3s;" onmouseover="this.style.color='var(--primary)'" onmouseout="this.style.color='inherit'">
+                &copy; <?php echo date('Y'); ?> <?php echo escape($settings['admin_name']); ?>. <?php echo __('Tüm Hakları Saklıdır.', 'All Rights Reserved.'); ?>
+            </a>
+            <span style="margin: 0 10px; opacity: 0.5;">|</span>
+            <a href="<?php echo escape($site_url); ?>/privacy.html" style="color: inherit; text-decoration: underline; text-underline-offset: 3px; transition: color 0.3s;" onmouseover="this.style.color='var(--primary)'" onmouseout="this.style.color='inherit'">
+                <?php echo __('Gizlilik Politikası', 'Privacy Policy'); ?>
+            </a>
+        </p>
     </footer>
 
     <!-- JavaScript File -->

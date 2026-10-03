@@ -127,7 +127,9 @@ Sistemde kullanılan tüm tablolar sürücü bağımsızdır (MySQL için `AUTO_
 * `email`: Gönderen e-postası
 * `message`: İletişim mesajı
 * `is_read`: Okunma durumu (`0` veya `1`)
-* `date_sent`: Gönderilme tarihi
+* `ip_address`: Gönderen istemcinin IP adresi (`VARCHAR(45) DEFAULT NULL`)
+* `date_sent`: Gönderilme tarihi (`DATETIME`)
+* **İndeks:** `idx_messages_ip_date (ip_address, date_sent)` — Kalıcı IP hız sınırı ve cooldown sorgularını optimize eder.
 
 ### 12. `analytics` (İstatistik Sayaçları)
 * `id`: Birincil Anahtar

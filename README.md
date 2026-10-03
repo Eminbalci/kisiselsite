@@ -22,6 +22,7 @@ Modern, dinamik ve yonetim paneline sahip, coklu dil (TR/EN) ve aydinlik/karanli
   - **Referans Yonetimi:** CV sayfasinda gorunur referans bilgileri ekleme, duzenleme ve siralama.
   - **Gelen Kutusu:** Iletisim formundan gelen mesajlari okuma, filtreleme ve yonetme.
 - **Istatistikler ve Analitik:** SQLite uzerinde calisan entegre sayfa goruntulenmesi ve gunluk tekil ziyaretci sayaci.
+- **Google Play & App Store Uyumlu Gizlilik Politikasi:** Mobil uygulamalar (Bal Gamepad, Bal Tarifler vb.) ve web projeleri icin proje bazinda ozel gizlilik politikasi tanimlama (TR/EN metin destegi), admin panelinden sayfa acma/kapama secicisi (`has_privacy_policy`), temiz URL yonlendirmeleri (`/privacy/<slug>`), interaktif proje secici acilir kutusu ve Google Play crawlerlari ile tam uyumlu resmi gizlilik politikasi altyapisi ([`privacy.html`](file:///D:/GitHub/kisiselsite/privacy.html) & [`privacy.php`](file:///D:/GitHub/kisiselsite/privacy.php)).
 
 ---
 
@@ -40,7 +41,7 @@ Sistem uzerinde kapsamli guvenlik denetimleri gerceklestirilmis ve asagidaki kor
 3. **CSRF Korumasi:**
    - Formlar ve AJAX istekleri icin `random_bytes(32)` ile kriptografik olarak guvenli CSRF belirtecleri.
    - Zamanlama guvenli dogrulama (`hash_equals`) ve tip guvenligi denetimi.
-   - Tum admin CRUD aksiyonlarinda (silme, durum degistirme, yedekleme) ve oturum kapatmada zorunlu CSRF dogrulamasi.
+   - Tum admin CRUD aksiyonlarinda (silme, durum degistirme, yedekleme) ve oturum kapatmada zorunlu CSRF dogrulamasi ([`admin/logout.php`](file:///D:/GitHub/kisiselsite/admin/logout.php)). Dogrudan erisimlerde Logout CSRF onleyici onay arayuzu.
 4. **Dosya Yukleme ve Dizin Atlama (Path Traversal) Guvenligi:**
    - Gorsel yuklemelerinde MIME tipi denetimi (`finfo`).
    - Proje ek dosyalarinda siki izin listesi (strict allowlist); calistirilabilir script uzantilari (`.php*`, `.cgi`, `.py`, `.sh`, `.bat` vb.) engellenir.
@@ -52,8 +53,17 @@ Sistem uzerinde kapsamli guvenlik denetimleri gerceklestirilmis ve asagidaki kor
    - Markdown iceriklerinde istemci tarafinda DOMPurify ile sanitizasyon.
    - Dinamik renk ve baglanti alanlarinda [`sanitize_hex_color()`](file:///D:/GitHub/kisiselsite/includes/functions.php) ve [`sanitize_url()`](file:///D:/GitHub/kisiselsite/includes/functions.php).
    - PDO parametreli sorgulari (Prepared Statements) ile 100% SQL Injection korumasi.
-6. **Iletisim Formu Bot Korumasi:**
-   - [`api/contact.php`](file:///D:/GitHub/kisiselsite/api/contact.php) uzerinde gorunmez honeypot tuzagi, CSRF denetimi ve oturum tabanli gonderim sinirlayici.
+6. **Iletisim Formu Bot ve Flood Korumasi (IP Rate Limiting & Cooldown):**
+   - [`api/contact.php`](file:///D:/GitHub/kisiselsite/api/contact.php) uzerinde gorunmez honeypot tuzagi, CSRF belirtec dogrulamasi.
+   - Çerez sifirlamalarina karsi kalici veritabani tabanli IP hiz sinirlama (`check_contact_rate_limit()`):
+     - Ayni IP'den pes pese gonderimlerde 60 saniyelik zorunlu bekleme suresi (cooldown).
+     - 1 saatlik kayan pencerede IP basina azami 5 mesaj siniri.
+     - Sinir asiminda HTTP 429 Too Many Requests ve dinamik `Retry-After` basligi.
+     - On yuzde form butonunda otomatik canli geri sayim sayaci ve admin panelinde gonderen IP adresini goruntuleme ([`docs/contact_rate_limiting.md`](file:///D:/GitHub/kisiselsite/docs/contact_rate_limiting.md)).
+7. **Sunucu ve Baslik Guvenligi (Security Headers & Hardening):**
+   - [`.htaccess`](file:///D:/GitHub/kisiselsite/.htaccess), [`data/.htaccess`](file:///D:/GitHub/kisiselsite/data/.htaccess) ve [`uploads/.htaccess`](file:///D:/GitHub/kisiselsite/uploads/.htaccess) uzerinde hem Apache 2.4 hem de Apache 2.2 (`mod_authz_core`) cift katmanli direktifleriyle dizin listeleme ve dosya korumasi.
+   - Hassas dosya uzantilari (`.git`, `.env`, `.db`, `.sqlite`, `.lock`, `.yml`, `.ini`, `.log` vb.) dis erisime tamamen kapatilmistir.
+   - Apache `mod_headers` ve PHP bootstrap katmaninda ([`send_security_headers()`](file:///D:/GitHub/kisiselsite/includes/functions.php)) sunucu turunden bagimsiz HTTP guvenlik basliklari (`X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-XSS-Protection: 1; mode=block`, `Permissions-Policy`, `X-Permitted-Cross-Domain-Policies: none`) zorunlu kilinmistir.
 
 ---
 
@@ -109,6 +119,9 @@ Bu proje **PHP (8.0+)** ve **SQLite3** kullanilarak gelistirilmistir. Harici bir
 - `/api/` - Iletisim formu icin AJAX tabanli JSON ucnoktasi ([`api/contact.php`](file:///D:/GitHub/kisiselsite/api/contact.php)).
 - `/data/` - SQLite veritabani dosyasinin (`site.db`) bulundugu dizin. `.htaccess` ile dogrudan web erisimine kapatilmistir.
 - `/docs/` - Teknik dokumantasyon ve denetim raporlari:
+  - [`docs/contact_rate_limiting.md`](file:///D:/GitHub/kisiselsite/docs/contact_rate_limiting.md): Iletisim formu kalici IP hiz sinirlama ve zaman asimi (cooldown) mimarisi.
+  - [`docs/security_and_error_audit_2026.md`](file:///D:/GitHub/kisiselsite/docs/security_and_error_audit_2026.md): Kapsamli guvenlik sertlestirme ve hata denetim raporu (2026).
+  - [`docs/privacy_policy_page.md`](file:///D:/GitHub/kisiselsite/docs/privacy_policy_page.md): Gizlilik politikasi mimarisi ve Google Play / Web uyumluluk dokumani.
   - [`docs/security_and_code_quality_audit.md`](file:///D:/GitHub/kisiselsite/docs/security_and_code_quality_audit.md): Genel ve cekirdek guvenlik denetim raporu.
   - [`docs/admin_crud_security_audit.md`](file:///D:/GitHub/kisiselsite/docs/admin_crud_security_audit.md): Admin CRUD modulleri guvenlik denetim raporu.
   - [`docs/auth_and_security.md`](file:///D:/GitHub/kisiselsite/docs/auth_and_security.md): Kimlik dogrulama, oturum ve CSRF guvenlik mimarisi.

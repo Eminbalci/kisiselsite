@@ -8,8 +8,7 @@ $settings = get_settings($pdo);
 $lang = get_lang();
 
 // Dynamic Site URL
-$protocol = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? 'https' : 'http';
-$site_url = $protocol . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname($_SERVER['PHP_SELF']), '/\\');
+$site_url = get_site_url();
 ?>
 <!DOCTYPE html>
 <html lang="<?php echo $lang; ?>">
@@ -197,6 +196,11 @@ $site_url = $protocol . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname($_SERVER['
             <a href="<?php echo escape($site_url); ?>/?lang=<?php echo $lang; ?>" class="btn-home">
                 🏠 <?php echo __('Ana Sayfaya Dön', 'Return to Home'); ?>
             </a>
+            <div style="margin-top: 24px; font-size: 0.9rem;">
+                <a href="<?php echo escape($site_url); ?>/privacy.html" style="color: var(--text-muted); text-decoration: underline; text-underline-offset: 3px;">
+                    <?php echo __('Gizlilik Politikası', 'Privacy Policy'); ?>
+                </a>
+            </div>
         </div>
     </div>
 

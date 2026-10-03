@@ -50,6 +50,16 @@ Google Translate ucretsiz web uc noktasini kullanarak metni otomatik cevirir.
 
 ## Guvenlik ve Sanitizasyon Fonksiyonlari
 
+### `get_site_url(): string`
+Sunucu ortam degiskenlerinden guvenli, normalize edilmis ve trailing slash icermeyen site kok URL adresini olusturur. Host Header Injection saldirilarini engeller.
+
+* **Parametreler:** Yok.
+* **Donus Tipi:** `string` (Ornek: `'https://muhammeteminbalcioglu.com'` veya `'http://localhost:8000'`).
+* **Calisma Mantigi:** `$_SERVER['HTTPS']`, port `443` ve `HTTP_X_FORWARDED_PROTO` kontroluyle protokol belirlenir; `HTTP_HOST` degeri `^[a-zA-Z0-9.:-]+$` regex filtresinden gecirilir; Windows ters slash (`\`) isaretleri duzeltilir; `/admin` veya `/api` alt dizinlerinden cagrildiginda ilgili ucu budayarak ana site kokune ulasir.
+* **Edge Cases:** CLI ortaminda calistirildiginda veya dosya yolu tanimsiz oldugunda `.` veya `/` eklemeden temiz kok dondurur.
+
+---
+
 ### `escape(?string $text): string`
 HTML cikti kodlamasi yaparak XSS (Cross-Site Scripting) saldirilarini onler.
 
@@ -189,3 +199,26 @@ Hex renk kodunu CSS uyumlu `rgba(...)` formatina donusturur.
 
 ### `mb_strimwidth(string $str, int $start, int $width, string $trimmarker = '', ?string $encoding = 'UTF-8'): string`
 Sunucuda `mbstring` eklentisi bulunmadigi durumlarda sistemin calismasini surduren polyfill fonksiyonudur. Metni cok baytli karakter guvenligi ile belirtilen genislige kirpar.
+
+---
+
+### `get_client_ip(): string`
+Istemcinin IP adresini header spoofing (sahte X-Forwarded-For basliklari) risklerine karsi guvenli bir sekilde dogrulayarak dondurur.
+
+* **Parametreler:** Yok.
+* **Donus Tipi:** `string` (Gecerli IPv4 veya IPv6 adresi; gecersiz durumlarda `'127.0.0.1'`).
+* **Guvenlik:** `$_SERVER['REMOTE_ADDR']` uzerinde `FILTER_VALIDATE_IP` dogrulamasi yapar. Dogrulanamayan basliklari reddeder.
+
+---
+
+### `check_contact_rate_limit(PDO $pdo, string $ip, int $cooldown_seconds = 60, int $max_per_hour = 5): array`
+Iletisim formu gonderimlerinde kalici veritabani tabanli IP hiz ve cooldown denetimi gerceklestirir.
+
+* **Parametreler:**
+  * `$pdo` (`PDO`): Aktif veritabani baglantisi.
+  * `$ip` (`string`): Istemcinin dogrulanmis IP adresi.
+  * `$cooldown_seconds` (`int`): Iki gonderim arasinda beklenmesi gereken asgari sure (Varsayilan: `60` saniye).
+  * `$max_per_hour` (`int`): 1 saatlik kayan pencerede izin verilen azami gonderim adedi (Varsayilan: `5` mesaj).
+* **Donus Tipi:** `array{allowed: bool, retry_after: int, reason: string}`.
+* **Hata / Istisna Yonetimi:** DB hatasi veya sorgu kesintisinde `try-catch` devreye girerek log kaydeder ve mesru ziyaretcileri engellememek adina fail-open (`allowed => true`) calisir.
+

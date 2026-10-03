@@ -147,7 +147,7 @@ $token = generate_csrf_token();
         </div>
         <div class="user-info">
             <span>Hoş geldiniz, <strong><?php echo escape($_SESSION['admin_username']); ?></strong></span>
-            <a href="logout.php" class="btn btn-sm btn-danger">Çıkış Yap</a>
+            <a href="logout.php?csrf=<?php echo urlencode(generate_csrf_token()); ?>" class="btn btn-sm btn-danger">Çıkış Yap</a>
         </div>
     </header>
 

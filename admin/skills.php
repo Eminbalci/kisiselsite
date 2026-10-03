@@ -47,8 +47,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'category' => $category
                     ]);
                     $success_message = 'Yetenek başarıyla eklendi.';
-                } catch (PDOException $e) {
-                    $error_message = 'Hata: ' . $e->getMessage();
+                } catch (Throwable $e) {
+                    error_log("Skill add error: " . $e->getMessage());
+                    $error_message = 'Yetenek eklenirken bir hata oluştu.';
                 }
             }
         } elseif ($action === 'edit') {
@@ -74,8 +75,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'id' => $id
                     ]);
                     $success_message = 'Yetenek başarıyla güncellendi.';
-                } catch (PDOException $e) {
-                    $error_message = 'Hata: ' . $e->getMessage();
+                } catch (Throwable $e) {
+                    error_log("Skill update error: " . $e->getMessage());
+                    $error_message = 'Yetenek güncellenirken bir hata oluştu.';
                 }
             }
         } elseif ($action === 'delete') {
@@ -87,8 +89,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $stmt = $pdo->prepare("DELETE FROM skills WHERE id = :id");
                     $stmt->execute(['id' => $id]);
                     $success_message = 'Yetenek başarıyla silindi.';
-                } catch (PDOException $e) {
-                    $error_message = 'Hata: ' . $e->getMessage();
+                } catch (Throwable $e) {
+                    error_log("Skill delete error: " . $e->getMessage());
+                    $error_message = 'Yetenek silinirken bir hata oluştu.';
                 }
             }
         } elseif ($action === 'add_category') {
@@ -193,7 +196,7 @@ $token = generate_csrf_token();
         </div>
         <div class="user-info">
             <span>Hoş geldiniz, <strong><?php echo escape($_SESSION['admin_username']); ?></strong></span>
-            <a href="logout.php" class="btn btn-sm btn-danger">Çıkış Yap</a>
+            <a href="logout.php?csrf=<?php echo urlencode(generate_csrf_token()); ?>" class="btn btn-sm btn-danger">Çıkış Yap</a>
         </div>
     </header>
 

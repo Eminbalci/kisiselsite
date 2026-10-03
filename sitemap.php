@@ -7,10 +7,7 @@ require_once __DIR__ . '/includes/db.php';
 require_once __DIR__ . '/includes/functions.php';
 
 // Prepare base URL dynamically with sanitized Host header
-$protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (isset($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443) ? 'https' : 'http';
-$raw_host = (string)($_SERVER['HTTP_HOST'] ?? 'localhost');
-$clean_host = preg_match('/^[a-zA-Z0-9.:-]+$/', $raw_host) ? $raw_host : 'localhost';
-$site_url = $protocol . '://' . $clean_host . rtrim(str_replace('\\', '/', dirname($_SERVER['PHP_SELF'])), '/');
+$site_url = get_site_url();
 
 echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
 echo '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' . "\n";
@@ -28,6 +25,30 @@ echo '    <loc>' . escape($site_url) . '/cv.php</loc>' . "\n";
 echo '    <priority>0.8</priority>' . "\n";
 echo '    <changefreq>monthly</changefreq>' . "\n";
 echo '  </url>' . "\n";
+
+// Privacy Policy Page (General)
+echo '  <url>' . "\n";
+echo '    <loc>' . escape($site_url) . '/privacy.html</loc>' . "\n";
+echo '    <priority>0.7</priority>' . "\n";
+echo '    <changefreq>monthly</changefreq>' . "\n";
+echo '  </url>' . "\n";
+
+// Project-Specific Privacy Policy URLs
+try {
+    $stmt_priv = $pdo->query("SELECT slug, date_added FROM portfolio WHERE has_privacy_policy = 1 ORDER BY date_added DESC");
+    $priv_projects = $stmt_priv->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($priv_projects as $p_priv) {
+        if (!empty($p_priv['slug'])) {
+            echo '  <url>' . "\n";
+            echo '    <loc>' . escape($site_url) . '/privacy/' . escape($p_priv['slug']) . '</loc>' . "\n";
+            echo '    <priority>0.6</priority>' . "\n";
+            echo '    <changefreq>monthly</changefreq>' . "\n";
+            echo '  </url>' . "\n";
+        }
+    }
+} catch (Throwable $e) {
+    error_log("Sitemap project privacy fetch error: " . $e->getMessage());
+}
 
 // Project Slugs
 try {

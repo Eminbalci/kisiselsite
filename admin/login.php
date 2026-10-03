@@ -13,7 +13,7 @@ if (is_logged_in()) {
 
 $settings = get_settings($pdo);
 $error_message = '';
-$client_ip = (string)($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0');
+$client_ip = get_client_ip();
 
 // Check persistent rate limit (5 attempts per 15 minutes per IP)
 $rate_status = check_login_rate_limit($pdo, $client_ip, 5, 900);

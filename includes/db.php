@@ -121,6 +121,9 @@ try {
             project_link TEXT,
             category TEXT DEFAULT NULL,
             views INTEGER DEFAULT 0,
+            has_privacy_policy INTEGER DEFAULT 0,
+            privacy_policy TEXT DEFAULT NULL,
+            privacy_policy_en TEXT DEFAULT NULL,
             date_added DATETIME DEFAULT CURRENT_TIMESTAMP
         )");
         
@@ -159,6 +162,7 @@ try {
             email TEXT NOT NULL,
             message TEXT NOT NULL,
             is_read INTEGER DEFAULT 0,
+            ip_address VARCHAR(45) DEFAULT NULL,
             date_sent DATETIME DEFAULT CURRENT_TIMESTAMP
         )");
 
@@ -272,6 +276,55 @@ try {
         is_successful INTEGER DEFAULT 0,
         attempt_time DATETIME DEFAULT CURRENT_TIMESTAMP
     )");
+
+    // Ensure portfolio table has privacy policy columns
+    try {
+        if ($driver === 'mysql') {
+            $col_check = $pdo->query("SHOW COLUMNS FROM portfolio LIKE 'has_privacy_policy'")->fetch();
+            if (!$col_check) {
+                $pdo->exec("ALTER TABLE portfolio ADD COLUMN has_privacy_policy INT DEFAULT 0");
+                $pdo->exec("ALTER TABLE portfolio ADD COLUMN privacy_policy TEXT DEFAULT NULL");
+                $pdo->exec("ALTER TABLE portfolio ADD COLUMN privacy_policy_en TEXT DEFAULT NULL");
+            }
+        } else {
+            $cols = $pdo->query("PRAGMA table_info(portfolio)")->fetchAll(PDO::FETCH_ASSOC);
+            $existing_cols = array_column($cols, 'name');
+            if (!in_array('has_privacy_policy', $existing_cols, true)) {
+                $pdo->exec("ALTER TABLE portfolio ADD COLUMN has_privacy_policy INTEGER DEFAULT 0");
+            }
+            if (!in_array('privacy_policy', $existing_cols, true)) {
+                $pdo->exec("ALTER TABLE portfolio ADD COLUMN privacy_policy TEXT DEFAULT NULL");
+            }
+            if (!in_array('privacy_policy_en', $existing_cols, true)) {
+                $pdo->exec("ALTER TABLE portfolio ADD COLUMN privacy_policy_en TEXT DEFAULT NULL");
+            }
+        }
+    } catch (Throwable $e) {
+        error_log("Portfolio privacy policy column migration error: " . $e->getMessage());
+    }
+
+    // Ensure messages table has ip_address column and index
+    try {
+        if ($driver === 'mysql') {
+            $col_check = $pdo->query("SHOW COLUMNS FROM messages LIKE 'ip_address'")->fetch();
+            if (!$col_check) {
+                $pdo->exec("ALTER TABLE messages ADD COLUMN ip_address VARCHAR(45) DEFAULT NULL");
+            }
+            $idx_check = $pdo->query("SHOW INDEX FROM messages WHERE Key_name = 'idx_messages_ip_date'")->fetch();
+            if (!$idx_check) {
+                $pdo->exec("CREATE INDEX idx_messages_ip_date ON messages(ip_address, date_sent)");
+            }
+        } else {
+            $cols = $pdo->query("PRAGMA table_info(messages)")->fetchAll(PDO::FETCH_ASSOC);
+            $existing_cols = array_column($cols, 'name');
+            if (!in_array('ip_address', $existing_cols, true)) {
+                $pdo->exec("ALTER TABLE messages ADD COLUMN ip_address VARCHAR(45) DEFAULT NULL");
+            }
+            $pdo->exec("CREATE INDEX IF NOT EXISTS idx_messages_ip_date ON messages(ip_address, date_sent)");
+        }
+    } catch (Throwable $e) {
+        error_log("Messages ip_address column migration error: " . $e->getMessage());
+    }
 
 } catch (Throwable $e) {
     error_log("Database initialization error: " . $e->getMessage());

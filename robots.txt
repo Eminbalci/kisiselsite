@@ -1,5 +1,7 @@
 User-agent: *
 Allow: /
+Allow: /privacy.html
+Allow: /privacy
 Disallow: /admin/
 Disallow: /includes/
 Disallow: /data/

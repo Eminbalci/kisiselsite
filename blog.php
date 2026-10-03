@@ -9,8 +9,7 @@ $lang = get_lang();
 log_page_view($pdo);
 
 // Dynamic Site URL for SEO canonical and share tags
-$protocol = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? 'https' : 'http';
-$site_url = $protocol . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname($_SERVER['PHP_SELF']), '/\\');
+$site_url = get_site_url();
 
 $post = null;
 
@@ -56,6 +55,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_comment'])) {
         $comment_success = __('Yorumunuz alındı. Onaylandıktan sonra yayınlanacaktır.', 'Your comment has been received. It will be published after approval.');
     } elseif (!verify_csrf_token($_POST['csrf_token'] ?? '')) {
         $comment_error = __('Güvenlik doğrulaması başarısız (CSRF). Lütfen sayfayı yenileyip tekrar deneyin.', 'Security verification failed (CSRF). Please refresh and try again.');
+    } elseif (isset($_SESSION['last_comment_time']) && (time() - (int)$_SESSION['last_comment_time'] < 30)) {
+        $wait_secs = 30 - (time() - (int)$_SESSION['last_comment_time']);
+        $comment_error = __('Lütfen yeni bir yorum yazmadan önce ' . $wait_secs . ' saniye bekleyin.', 'Please wait ' . $wait_secs . ' seconds before submitting another comment.');
     } else {
         $name = trim((string)($_POST['name'] ?? ''));
         $email = trim((string)($_POST['email'] ?? ''));
@@ -76,6 +78,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_comment'])) {
                     'email' => $email,
                     'comment' => $comment
                 ]);
+                $_SESSION['last_comment_time'] = time();
                 $comment_success = __('Yorumunuz alındı. Onaylandıktan sonra yayınlanacaktır.', 'Your comment has been received. It will be published after approval.');
             } catch (Throwable $e) {
                 error_log("Comment submission error: " . $e->getMessage());
@@ -515,9 +518,15 @@ $comments_list = $stmt_comments->fetchAll();
 
     <!-- Footer -->
     <footer>
-        <a href="https://github.com/Eminbalci/kisiselsite" target="_blank" rel="noopener noreferrer" style="color: inherit; text-decoration: none; cursor: pointer; transition: color 0.3s;" onmouseover="this.style.color='var(--primary)'" onmouseout="this.style.color='inherit'">
-            <p>&copy; <?php echo date('Y'); ?> <?php echo escape($settings['admin_name']); ?>. <?php echo __('Tüm Hakları Saklıdır.', 'All Rights Reserved.'); ?></p>
-        </a>
+        <p>
+            <a href="https://github.com/Eminbalci/kisiselsite" target="_blank" rel="noopener noreferrer" style="color: inherit; text-decoration: none; cursor: pointer; transition: color 0.3s;" onmouseover="this.style.color='var(--primary)'" onmouseout="this.style.color='inherit'">
+                &copy; <?php echo date('Y'); ?> <?php echo escape($settings['admin_name']); ?>. <?php echo __('Tüm Hakları Saklıdır.', 'All Rights Reserved.'); ?>
+            </a>
+            <span style="margin: 0 10px; opacity: 0.5;">|</span>
+            <a href="<?php echo escape($site_url); ?>/privacy.html" style="color: inherit; text-decoration: underline; text-underline-offset: 3px; transition: color 0.3s;" onmouseover="this.style.color='var(--primary)'" onmouseout="this.style.color='inherit'">
+                <?php echo __('Gizlilik Politikası', 'Privacy Policy'); ?>
+            </a>
+        </p>
     </footer>
 
     <!-- Marked.js Markdown Parser and DOMPurify for XSS Protection -->
@@ -535,7 +544,11 @@ $comments_list = $stmt_comments->fetchAll();
                 
                 let rawText = mdSource.textContent || mdSource.innerText;
                 const parsedHtml = marked.parse(rawText);
-                contentDiv.innerHTML = typeof DOMPurify !== 'undefined' ? DOMPurify.sanitize(parsedHtml) : parsedHtml;
+                if (typeof DOMPurify !== 'undefined') {
+                    contentDiv.innerHTML = DOMPurify.sanitize(parsedHtml);
+                } else {
+                    contentDiv.textContent = rawText;
+                }
             }
         });
     </script>

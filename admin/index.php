@@ -114,7 +114,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $success_message = 'Genel ayarlar başarıyla güncellendi.';
                 $settings = get_settings($pdo); // Reload settings
             } catch (PDOException $e) {
-                $error_message = 'Veritabanı hatası: ' . $e->getMessage();
+                error_log("Settings update error: " . $e->getMessage());
+                $error_message = 'Ayarlar kaydedilirken bir veritabanı hatası oluştu.';
             }
         } elseif ($action === 'update_password') {
             $new_username = trim($_POST['new_username']);
@@ -186,10 +187,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     
                     // Delete old profile image if it exists
                     if (!empty($settings['profile_image'])) {
-                        $old_image_path = '../uploads/' . $settings['profile_image'];
-                        if (file_exists($old_image_path)) {
-                            @unlink($old_image_path);
-                        }
+                        safe_delete_upload((string)$settings['profile_image']);
                     }
                     
                     // Save new profile image
@@ -248,13 +246,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $test_pdo->exec("SET NAMES 'utf8mb4' COLLATE 'utf8mb4_unicode_ci'");
                     } catch (PDOException $e) {
                         $test_failed = true;
-                        $test_err = $e->getMessage();
+                        error_log("MySQL connection test error: " . $e->getMessage());
+                        $test_err = 'Lütfen sunucu, veritabanı adı, kullanıcı adı ve şifre bilgilerinizi kontrol ediniz.';
                     }
                 }
             }
 
             if ($test_failed) {
-                $error_message = 'MySQL sunucusuna bağlanılamadı. Ayarlar kaydedilmedi. Hata: ' . $test_err;
+                $error_message = 'MySQL sunucusuna bağlanılamadı. Ayarlar kaydedilmedi. ' . $test_err;
             } else {
                 $new_config = [
                     'db_type' => $db_type,
@@ -303,10 +302,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 "CREATE TABLE settings (setting_key VARCHAR(191) PRIMARY KEY, setting_value TEXT) $charset_suffix",
                                 "CREATE TABLE skills (id $pk_auto, name TEXT NOT NULL, percentage INTEGER NOT NULL, category TEXT NOT NULL, name_en TEXT DEFAULT NULL) $charset_suffix",
                                 "CREATE TABLE skill_categories (id $pk_auto, name VARCHAR(191) UNIQUE NOT NULL, name_en TEXT DEFAULT NULL) $charset_suffix",
-                                "CREATE TABLE portfolio (id $pk_auto, title TEXT NOT NULL, title_en TEXT DEFAULT NULL, description TEXT NOT NULL, description_en TEXT DEFAULT NULL, content TEXT DEFAULT NULL, content_en TEXT DEFAULT NULL, file_path TEXT DEFAULT NULL, image_path TEXT NOT NULL, project_link TEXT DEFAULT NULL, slug VARCHAR(191) UNIQUE, category TEXT DEFAULT NULL, views INTEGER DEFAULT 0, date_added DATETIME DEFAULT CURRENT_TIMESTAMP) $charset_suffix",
+                                "CREATE TABLE portfolio (id $pk_auto, title TEXT NOT NULL, title_en TEXT DEFAULT NULL, description TEXT NOT NULL, description_en TEXT DEFAULT NULL, content TEXT DEFAULT NULL, content_en TEXT DEFAULT NULL, file_path TEXT DEFAULT NULL, image_path TEXT NOT NULL, project_link TEXT DEFAULT NULL, slug VARCHAR(191) UNIQUE, category TEXT DEFAULT NULL, views INTEGER DEFAULT 0, has_privacy_policy INTEGER DEFAULT 0, privacy_policy TEXT DEFAULT NULL, privacy_policy_en TEXT DEFAULT NULL, date_added DATETIME DEFAULT CURRENT_TIMESTAMP) $charset_suffix",
                                 "CREATE TABLE `references` (id $pk_auto, name TEXT NOT NULL, title TEXT DEFAULT NULL, title_en TEXT DEFAULT NULL, company TEXT DEFAULT NULL, contact_info TEXT DEFAULT NULL, display_order INTEGER DEFAULT 0, date_added DATETIME DEFAULT CURRENT_TIMESTAMP) $charset_suffix",
                                 "CREATE TABLE blog (id $pk_auto, title TEXT NOT NULL, title_en TEXT DEFAULT NULL, slug VARCHAR(191) UNIQUE NOT NULL, content TEXT NOT NULL, content_en TEXT DEFAULT NULL, image_path TEXT DEFAULT NULL, views INTEGER DEFAULT 0, date_added DATETIME DEFAULT CURRENT_TIMESTAMP) $charset_suffix",
-                                "CREATE TABLE messages (id $pk_auto, name TEXT NOT NULL, email TEXT NOT NULL, message TEXT NOT NULL, is_read INTEGER DEFAULT 0, date_sent DATETIME DEFAULT CURRENT_TIMESTAMP) $charset_suffix",
+                                "CREATE TABLE messages (id $pk_auto, name TEXT NOT NULL, email TEXT NOT NULL, message TEXT NOT NULL, is_read INTEGER DEFAULT 0, ip_address VARCHAR(45) DEFAULT NULL, date_sent DATETIME DEFAULT CURRENT_TIMESTAMP) $charset_suffix",
                                 "CREATE TABLE timeline (id $pk_auto, type TEXT NOT NULL, title TEXT NOT NULL, title_en TEXT DEFAULT NULL, institution TEXT NOT NULL, institution_en TEXT DEFAULT NULL, date_range TEXT DEFAULT NULL, description TEXT DEFAULT NULL, description_en TEXT DEFAULT NULL, display_order INTEGER DEFAULT 0) $charset_suffix",
                                 "CREATE TABLE certificates (id $pk_auto, title TEXT NOT NULL, title_en TEXT DEFAULT NULL, issuer TEXT NOT NULL, date_issued TEXT DEFAULT NULL, image_path TEXT DEFAULT NULL, link TEXT DEFAULT NULL) $charset_suffix",
                                 "CREATE TABLE analytics (id $pk_auto, visit_date DATE UNIQUE NOT NULL, page_views INTEGER DEFAULT 0, unique_visitors INTEGER DEFAULT 0) $charset_suffix",
@@ -348,7 +347,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             }
                             $success_message .= ' SQLite verileriniz başarıyla MySQL veritabanına aktarıldı!';
                         } catch (Exception $ex) {
-                            $error_message .= ' Veritabanı kaydedildi ancak veri aktarımı sırasında hata oluştu: ' . $ex->getMessage();
+                            error_log("SQLite to MySQL migration error: " . $ex->getMessage());
+                            $error_message .= ' Veritabanı kaydedildi ancak veri aktarımı sırasında bir hata oluştu.';
                         }
                     } elseif ($db_type === 'sqlite' && $migrate_mysql_to_sqlite) {
                         try {
@@ -376,10 +376,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 "CREATE TABLE settings (setting_key VARCHAR(191) PRIMARY KEY, setting_value TEXT)",
                                 "CREATE TABLE skills (id $pk_auto, name TEXT NOT NULL, percentage INTEGER NOT NULL, category TEXT NOT NULL, name_en TEXT DEFAULT NULL)",
                                 "CREATE TABLE skill_categories (id $pk_auto, name VARCHAR(191) UNIQUE NOT NULL, name_en TEXT DEFAULT NULL)",
-                                "CREATE TABLE portfolio (id $pk_auto, title TEXT NOT NULL, title_en TEXT DEFAULT NULL, description TEXT NOT NULL, description_en TEXT DEFAULT NULL, content TEXT DEFAULT NULL, content_en TEXT DEFAULT NULL, file_path TEXT DEFAULT NULL, image_path TEXT NOT NULL, project_link TEXT DEFAULT NULL, slug VARCHAR(191) UNIQUE, category TEXT DEFAULT NULL, views INTEGER DEFAULT 0, date_added DATETIME DEFAULT CURRENT_TIMESTAMP)",
+                                "CREATE TABLE portfolio (id $pk_auto, title TEXT NOT NULL, title_en TEXT DEFAULT NULL, description TEXT NOT NULL, description_en TEXT DEFAULT NULL, content TEXT DEFAULT NULL, content_en TEXT DEFAULT NULL, file_path TEXT DEFAULT NULL, image_path TEXT NOT NULL, project_link TEXT DEFAULT NULL, slug VARCHAR(191) UNIQUE, category TEXT DEFAULT NULL, views INTEGER DEFAULT 0, has_privacy_policy INTEGER DEFAULT 0, privacy_policy TEXT DEFAULT NULL, privacy_policy_en TEXT DEFAULT NULL, date_added DATETIME DEFAULT CURRENT_TIMESTAMP)",
                                 "CREATE TABLE `references` (id $pk_auto, name TEXT NOT NULL, title TEXT DEFAULT NULL, title_en TEXT DEFAULT NULL, company TEXT DEFAULT NULL, contact_info TEXT DEFAULT NULL, display_order INTEGER DEFAULT 0, date_added DATETIME DEFAULT CURRENT_TIMESTAMP)",
                                 "CREATE TABLE blog (id $pk_auto, title TEXT NOT NULL, title_en TEXT DEFAULT NULL, slug VARCHAR(191) UNIQUE NOT NULL, content TEXT NOT NULL, content_en TEXT DEFAULT NULL, image_path TEXT DEFAULT NULL, views INTEGER DEFAULT 0, date_added DATETIME DEFAULT CURRENT_TIMESTAMP)",
-                                "CREATE TABLE messages (id $pk_auto, name TEXT NOT NULL, email TEXT NOT NULL, message TEXT NOT NULL, is_read INTEGER DEFAULT 0, date_sent DATETIME DEFAULT CURRENT_TIMESTAMP)",
+                                "CREATE TABLE messages (id $pk_auto, name TEXT NOT NULL, email TEXT NOT NULL, message TEXT NOT NULL, is_read INTEGER DEFAULT 0, ip_address VARCHAR(45) DEFAULT NULL, date_sent DATETIME DEFAULT CURRENT_TIMESTAMP)",
                                 "CREATE TABLE timeline (id $pk_auto, type TEXT NOT NULL, title TEXT NOT NULL, title_en TEXT DEFAULT NULL, institution TEXT NOT NULL, institution_en TEXT DEFAULT NULL, date_range TEXT DEFAULT NULL, description TEXT DEFAULT NULL, description_en TEXT DEFAULT NULL, display_order INTEGER DEFAULT 0)",
                                 "CREATE TABLE certificates (id $pk_auto, title TEXT NOT NULL, title_en TEXT DEFAULT NULL, issuer TEXT NOT NULL, date_issued TEXT DEFAULT NULL, image_path TEXT DEFAULT NULL, link TEXT DEFAULT NULL)",
                                 "CREATE TABLE analytics (id $pk_auto, visit_date DATE UNIQUE NOT NULL, page_views INTEGER DEFAULT 0, unique_visitors INTEGER DEFAULT 0)",
@@ -420,7 +420,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             }
                             $success_message .= ' MySQL verileriniz başarıyla SQLite veritabanına aktarıldı!';
                         } catch (Exception $ex) {
-                            $error_message .= ' Veritabanı kaydedildi ancak veri aktarımı sırasında hata oluştu: ' . $ex->getMessage();
+                            error_log("MySQL to SQLite migration error: " . $ex->getMessage());
+                            $error_message .= ' Veritabanı kaydedildi ancak veri aktarımı sırasında bir hata oluştu.';
                         }
                     }
 
@@ -466,7 +467,7 @@ $token = generate_csrf_token();
         </div>
         <div class="user-info">
             <span>Hoş geldiniz, <strong><?php echo escape($_SESSION['admin_username']); ?></strong></span>
-            <a href="logout.php" class="btn btn-sm btn-danger">Çıkış Yap</a>
+            <a href="logout.php?csrf=<?php echo urlencode(generate_csrf_token()); ?>" class="btn btn-sm btn-danger">Çıkış Yap</a>
         </div>
     </header>
 
@@ -520,7 +521,9 @@ $token = generate_csrf_token();
             <?php
             // Fetch basic stats
             $today = date('Y-m-d');
-            $stats_today = $pdo->query("SELECT page_views, unique_visitors FROM analytics WHERE visit_date = '$today'")->fetch();
+            $stmt_today = $pdo->prepare("SELECT page_views, unique_visitors FROM analytics WHERE visit_date = :today");
+            $stmt_today->execute(['today' => $today]);
+            $stats_today = $stmt_today->fetch();
             $total_views = $pdo->query("SELECT SUM(page_views) as total FROM analytics")->fetch()['total'] ?? 0;
             $unread_msg = $pdo->query("SELECT COUNT(*) as count FROM messages WHERE is_read = 0")->fetch()['count'] ?? 0;
             ?>
