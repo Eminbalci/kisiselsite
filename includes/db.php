@@ -124,6 +124,9 @@ try {
             has_privacy_policy INTEGER DEFAULT 0,
             privacy_policy TEXT DEFAULT NULL,
             privacy_policy_en TEXT DEFAULT NULL,
+            demo_slug VARCHAR(191) DEFAULT NULL,
+            demo_type VARCHAR(20) DEFAULT 'none',
+            demo_html TEXT DEFAULT NULL,
             date_added DATETIME DEFAULT CURRENT_TIMESTAMP
         )");
         
@@ -279,7 +282,7 @@ try {
         attempt_time DATETIME DEFAULT CURRENT_TIMESTAMP
     )");
 
-    // Ensure portfolio table has privacy policy columns
+    // Ensure portfolio table has privacy policy and demo columns
     try {
         if ($driver === 'mysql') {
             $col_check = $pdo->query("SHOW COLUMNS FROM portfolio LIKE 'has_privacy_policy'")->fetch();
@@ -287,6 +290,12 @@ try {
                 $pdo->exec("ALTER TABLE portfolio ADD COLUMN has_privacy_policy INT DEFAULT 0");
                 $pdo->exec("ALTER TABLE portfolio ADD COLUMN privacy_policy TEXT DEFAULT NULL");
                 $pdo->exec("ALTER TABLE portfolio ADD COLUMN privacy_policy_en TEXT DEFAULT NULL");
+            }
+            $demo_check = $pdo->query("SHOW COLUMNS FROM portfolio LIKE 'demo_slug'")->fetch();
+            if (!$demo_check) {
+                $pdo->exec("ALTER TABLE portfolio ADD COLUMN demo_slug VARCHAR(191) DEFAULT NULL");
+                $pdo->exec("ALTER TABLE portfolio ADD COLUMN demo_type VARCHAR(20) DEFAULT 'none'");
+                $pdo->exec("ALTER TABLE portfolio ADD COLUMN demo_html TEXT DEFAULT NULL");
             }
         } else {
             $cols = $pdo->query("PRAGMA table_info(portfolio)")->fetchAll(PDO::FETCH_ASSOC);
@@ -300,9 +309,18 @@ try {
             if (!in_array('privacy_policy_en', $existing_cols, true)) {
                 $pdo->exec("ALTER TABLE portfolio ADD COLUMN privacy_policy_en TEXT DEFAULT NULL");
             }
+            if (!in_array('demo_slug', $existing_cols, true)) {
+                $pdo->exec("ALTER TABLE portfolio ADD COLUMN demo_slug VARCHAR(191) DEFAULT NULL");
+            }
+            if (!in_array('demo_type', $existing_cols, true)) {
+                $pdo->exec("ALTER TABLE portfolio ADD COLUMN demo_type VARCHAR(20) DEFAULT 'none'");
+            }
+            if (!in_array('demo_html', $existing_cols, true)) {
+                $pdo->exec("ALTER TABLE portfolio ADD COLUMN demo_html TEXT DEFAULT NULL");
+            }
         }
     } catch (Throwable $e) {
-        error_log("Portfolio privacy policy column migration error: " . $e->getMessage());
+        error_log("Portfolio column migration error: " . $e->getMessage());
     }
 
     // Ensure messages table has ip_address and email status columns + index

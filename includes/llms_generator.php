@@ -43,7 +43,7 @@ function build_llms_txt(PDO $pdo, string $site_url): string {
     $out[] = '';
 
     try {
-        $projects = $pdo->query('SELECT title, title_en, slug, description, description_en, category, has_privacy_policy FROM portfolio ORDER BY date_added DESC')->fetchAll(PDO::FETCH_ASSOC);
+        $projects = $pdo->query('SELECT title, title_en, slug, description, description_en, category, has_privacy_policy, demo_slug, demo_type FROM portfolio ORDER BY date_added DESC')->fetchAll(PDO::FETCH_ASSOC);
         if (!empty($projects)) {
             $out[] = '## Projects';
             foreach ($projects as $p) {
@@ -52,6 +52,9 @@ function build_llms_txt(PDO $pdo, string $site_url): string {
                 $p_cat = trim((string)($p['category'] ?? ''));
                 $label = $p_title . ($p_cat !== '' ? " ({$p_cat})" : '');
                 $out[] = '- [' . $label . '](' . $site_url . '/proje/' . rawurlencode((string)$p['slug']) . '): ' . mb_strimwidth((string)$p_desc, 0, 200, '...');
+                if (!empty($p['demo_slug']) && ($p['demo_type'] ?? 'none') !== 'none') {
+                    $out[] = '  - [Live Demo - ' . $p_title . '](' . $site_url . '/demo/' . rawurlencode((string)$p['demo_slug']) . ')';
+                }
                 if ((int)($p['has_privacy_policy'] ?? 0) === 1) {
                     $out[] = '  - [Privacy Policy - ' . $p_title . '](' . $site_url . '/privacy/' . rawurlencode((string)$p['slug']) . ')';
                 }
@@ -184,12 +187,15 @@ function build_llms_full_txt(PDO $pdo, string $site_url): string {
     }
 
     try {
-        $projects = $pdo->query('SELECT title, title_en, slug, category, description, description_en, content, content_en, project_link, has_privacy_policy FROM portfolio ORDER BY date_added DESC')->fetchAll(PDO::FETCH_ASSOC);
+        $projects = $pdo->query('SELECT title, title_en, slug, category, description, description_en, content, content_en, project_link, has_privacy_policy, demo_slug, demo_type FROM portfolio ORDER BY date_added DESC')->fetchAll(PDO::FETCH_ASSOC);
         if (!empty($projects)) {
             $out[] = '## Projects';
             foreach ($projects as $p) {
                 $out[] = '### ' . trim((string)$p['title']);
                 $out[] = '- URL: ' . $site_url . '/proje/' . rawurlencode((string)$p['slug']);
+                if (!empty($p['demo_slug']) && ($p['demo_type'] ?? 'none') !== 'none') {
+                    $out[] = '- Live Demo: ' . $site_url . '/demo/' . rawurlencode((string)$p['demo_slug']);
+                }
                 if (!empty($p['category'])) {
                     $out[] = '- Category: ' . trim((string)$p['category']);
                 }

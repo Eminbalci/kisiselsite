@@ -19,6 +19,7 @@ Modern, guvenligi sertlestirilmis, coklu dil (TR/EN), aydinlik/karanlik tema des
   - Akademik tarih ve donem ceviri yardimcisi (`translate_date_range()`), kategori etiketi cevirisi (`translate_category_label()`).
   - Google Translate + MyMemory yedekli `auto_translate()` ve admin panelinde tek tikla eksik cevirileri doldurma (`sync_missing_translations()`).
 - **Guvenli Favicon / Ikon Yukleme:** Magic-byte dogrulamali `.ico`, `.png`, `.jpg`, `.webp` yuklemesi, kok `/favicon.ico` aynalamasi ve tarayici onbellek kirma (`?v=mtime`). SVG yuklemeleri Stored XSS riskine karsi engellenir.
+- **Canli Demo Sistemi (`includes/demo_manager.php`, `demo.php`, `admin/demo_api.php`):** `balcioglutr` projesinden uyarlanan sandbox'li statik dosya/klasor/.ZIP ve satir ici HTML demo barindirma sistemi (`/demo/<slug>`), canli AJAX dosya yoneticisi ve satir ici kod duzenleyici.
 - **Yazdirilabilir CV (`cv.php`) ve Google Play Uyumlu Gizlilik Politikasi (`privacy.php`, `privacy.html`).**
 
 ---
@@ -44,6 +45,7 @@ Modern, guvenligi sertlestirilmis, coklu dil (TR/EN), aydinlik/karanlik tema des
 - `/data/` — SQLite veritabani (`site.db`) ve sifreleme anahtari (HTTP erisimine kapali).
 - `/uploads/` — Medya ve proje ekleri (betik calistirma kapali).
 - `/docs/` — Teknik dokumantasyon:
+  - [`docs/demo_system.md`](file:///D:/GitHub/kisiselsite/docs/demo_system.md)
   - [`docs/email_notification_system.md`](file:///D:/GitHub/kisiselsite/docs/email_notification_system.md)
   - [`docs/security_hardening_waf.md`](file:///D:/GitHub/kisiselsite/docs/security_hardening_waf.md)
   - [`docs/llm_and_robots_discovery.md`](file:///D:/GitHub/kisiselsite/docs/llm_and_robots_discovery.md)

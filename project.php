@@ -3,8 +3,10 @@ declare(strict_types=1);
 
 require_once 'includes/db.php';
 require_once 'includes/functions.php';
+require_once 'includes/demo_manager.php';
 
 $settings = get_settings($pdo);
+$demo_manager = new DemoManager(__DIR__);
 $lang = get_lang();
 log_page_view($pdo);
 
@@ -265,8 +267,14 @@ $monogram = mb_strtoupper(mb_substr(trim($admin_name), 0, 1)) ?: 'P';
             <script type="text/plain" style="display:none;" id="project-markdown-source"><?php echo escape(($lang === 'en' && !empty($project['content_en'])) ? $project['content_en'] : ($project['content'] ?? '')); ?></script>
 
             <div class="project-action-buttons">
+                <?php if ($demo_manager->hasActiveDemo($project)): ?>
+                    <a href="<?php echo escape($site_url); ?>/demo/<?php echo escape(rawurlencode((string)$project['demo_slug'])); ?>" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
+                        <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                        <span><?php echo __('Canlı Önizleme', 'Live Demo'); ?></span>
+                    </a>
+                <?php endif; ?>
                 <?php if ($proj_link !== ''): ?>
-                    <a href="<?php echo escape($proj_link); ?>" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
+                    <a href="<?php echo escape($proj_link); ?>" target="_blank" rel="noopener noreferrer" class="btn <?php echo $demo_manager->hasActiveDemo($project) ? 'btn-outline' : 'btn-primary'; ?>">
                         <span><?php echo __('Projeyi İncele (GitHub / Web)', 'View Project (GitHub / Web)'); ?></span>
                         <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7"/><path d="M7 7h10v10"/></svg>
                     </a>

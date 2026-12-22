@@ -6,9 +6,12 @@
 require_once '../includes/db.php';
 require_once '../includes/auth.php';
 require_once '../includes/functions.php';
+require_once '../includes/demo_manager.php';
 
 // Force login
 require_login();
+
+$demo_manager = new DemoManager(dirname(__DIR__));
 
 $settings = get_settings($pdo);
 
@@ -41,6 +44,10 @@ $edit_category = '';
 $edit_has_privacy_policy = 0;
 $edit_privacy_policy = '';
 $edit_privacy_policy_en = '';
+$edit_demo_type = 'none';
+$edit_demo_slug = '';
+$edit_demo_html = '';
+$demo_listing = ['current_dir' => '', 'parent_dir' => null, 'breadcrumbs' => [['name' => 'Kök Klasör', 'path' => '']], 'folders' => [], 'files' => []];
 $project_images = [];
 $uploaded_project_files = [];
 
@@ -105,7 +112,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $slug = empty($slug) ? slugify($title) : slugify($slug);
 
-                if (empty($title) || empty($description)) {
+                // Demo input handling
+                $demo_type = in_array($_POST['demo_type'] ?? 'none', ['none', 'html', 'files'], true) ? (string)$_POST['demo_type'] : 'none';
+                $demo_html = (string)($_POST['demo_html'] ?? '');
+                $raw_demo_slug = trim((string)($_POST['demo_slug'] ?? ''));
+                $demo_slug = $raw_demo_slug !== '' ? DemoManager::normalizeSlug($raw_demo_slug) : '';
+                $has_demo_uploads = DemoManager::normalizeMultiple($_FILES['demo_files'] ?? null) !== []
+                    || DemoManager::normalizeMultiple($_FILES['demo_folder'] ?? null) !== [];
+                if ($has_demo_uploads && $demo_type === 'none') {
+                    $demo_type = 'files';
+                }
+                if ($demo_type !== 'none' && $demo_slug === '') {
+                    $demo_slug = DemoManager::normalizeSlug($slug !== '' ? $slug : $title);
+                }
+
+                $demo_err = '';
+                if ($demo_slug !== '') {
+                    if (!DemoManager::isValidSlug($demo_slug)) {
+                        $demo_err = 'Demo adresi geçersiz veya sistem tarafından ayrılmış bir kelime içeriyor.';
+                    } else {
+                        $chk_ds = $pdo->prepare("SELECT COUNT(*) FROM portfolio WHERE demo_slug = :ds");
+                        $chk_ds->execute(['ds' => $demo_slug]);
+                        if ((int)$chk_ds->fetchColumn() > 0) {
+                            $demo_err = 'Bu demo adresi başka bir proje tarafından kullanılıyor.';
+                        }
+                    }
+                }
+
+                if ($demo_err !== '') {
+                    $error_message = $demo_err;
+                } elseif (empty($title) || empty($description)) {
                     $error_message = 'Başlık ve açıklama alanları zorunludur.';
                 } elseif (!isset($_FILES['image']) || $_FILES['image']['error'] === UPLOAD_ERR_NO_FILE) {
                     $error_message = 'Lütfen proje için bir görsel yükleyin.';
@@ -127,7 +163,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             $file_path = handle_file_upload($_FILES['project_file']);
                         }
 
-                        $stmt = $pdo->prepare("INSERT INTO portfolio (title, title_en, description, description_en, content, content_en, file_path, image_path, project_link, slug, category, has_privacy_policy, privacy_policy, privacy_policy_en) VALUES (:title, :title_en, :description, :description_en, :content, :content_en, :file_path, :image_path, :project_link, :slug, :category, :has_privacy_policy, :privacy_policy, :privacy_policy_en)");
+                        $stmt = $pdo->prepare("INSERT INTO portfolio (title, title_en, description, description_en, content, content_en, file_path, image_path, project_link, slug, category, has_privacy_policy, privacy_policy, privacy_policy_en, demo_slug, demo_type, demo_html) VALUES (:title, :title_en, :description, :description_en, :content, :content_en, :file_path, :image_path, :project_link, :slug, :category, :has_privacy_policy, :privacy_policy, :privacy_policy_en, :demo_slug, :demo_type, :demo_html)");
                         $stmt->execute([
                             'title' => $title,
                             'title_en' => $title_en,
@@ -142,9 +178,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             'category' => $category,
                             'has_privacy_policy' => $has_privacy_policy,
                             'privacy_policy' => $privacy_policy,
-                            'privacy_policy_en' => $privacy_policy_en
+                            'privacy_policy_en' => $privacy_policy_en,
+                            'demo_slug' => $demo_slug !== '' ? $demo_slug : null,
+                            'demo_type' => $demo_type,
+                            'demo_html' => $demo_html
                         ]);
                         $project_id = (int)$pdo->lastInsertId();
+
+                        // Handle initial demo uploads on project creation
+                        if ($demo_type === 'files' && $demo_slug !== '') {
+                            $df_single = DemoManager::normalizeMultiple($_FILES['demo_files'] ?? null);
+                            $df_folder = DemoManager::normalizeMultiple($_FILES['demo_folder'] ?? null);
+                            $df_paths = isset($_POST['demo_folder_paths']) && is_array($_POST['demo_folder_paths']) ? array_map('strval', $_POST['demo_folder_paths']) : [];
+                            try {
+                                if ($df_single !== []) {
+                                    $demo_manager->saveUploadedFiles($demo_slug, $df_single);
+                                }
+                                if ($df_folder !== []) {
+                                    $demo_manager->saveUploadedFiles($demo_slug, $df_folder, $df_paths);
+                                }
+                            } catch (Throwable $dex) {
+                                error_log("Portfolio add demo upload error: " . $dex->getMessage());
+                                $error_message .= (empty($error_message) ? "" : " | ") . "Demo yüklenemedi: " . $dex->getMessage();
+                            }
+                        }
 
                         // Handle gallery images
                         if (isset($_FILES['gallery_images']) && !empty($_FILES['gallery_images']['name'][0])) {
@@ -321,7 +378,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                     $slug = empty($slug) ? slugify($title) : slugify($slug);
 
-                    if (empty($title) || empty($description)) {
+                    $demo_type = in_array($_POST['demo_type'] ?? 'none', ['none', 'html', 'files'], true) ? (string)$_POST['demo_type'] : 'none';
+                    $demo_html = (string)($_POST['demo_html'] ?? '');
+                    $raw_demo_slug = trim((string)($_POST['demo_slug'] ?? ''));
+                    $demo_slug = $raw_demo_slug !== '' ? DemoManager::normalizeSlug($raw_demo_slug) : '';
+                    if ($demo_type !== 'none' && $demo_slug === '') {
+                        $demo_slug = DemoManager::normalizeSlug($slug !== '' ? $slug : $title);
+                    }
+
+                    $demo_err = '';
+                    if ($demo_slug !== '') {
+                        if (!DemoManager::isValidSlug($demo_slug)) {
+                            $demo_err = 'Demo adresi geçersiz veya sistem tarafından ayrılmış bir kelime içeriyor.';
+                        } else {
+                            $chk_ds = $pdo->prepare("SELECT COUNT(*) FROM portfolio WHERE demo_slug = :ds AND id != :id");
+                            $chk_ds->execute(['ds' => $demo_slug, 'id' => $id]);
+                            if ((int)$chk_ds->fetchColumn() > 0) {
+                                $demo_err = 'Bu demo adresi başka bir proje tarafından kullanılıyor.';
+                            }
+                        }
+                    }
+
+                    if ($demo_err !== '') {
+                        $error_message = $demo_err;
+                    } elseif (empty($title) || empty($description)) {
                         $error_message = 'Başlık ve açıklama alanları zorunludur.';
                     } else {
                         try {
@@ -332,12 +412,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 $slug = $slug . '-' . time();
                             }
 
-                            $stmt = $pdo->prepare("SELECT image_path, file_path FROM portfolio WHERE id = :id");
+                            $stmt = $pdo->prepare("SELECT image_path, file_path, demo_slug FROM portfolio WHERE id = :id");
                             $stmt->execute(['id' => $id]);
                             $current_project = $stmt->fetch();
 
                             if (!$current_project) {
                                 throw new Exception("Proje bulunamadı.");
+                            }
+
+                            $old_demo_slug = (string)($current_project['demo_slug'] ?? '');
+                            if ($old_demo_slug !== '' && $demo_slug !== '' && $old_demo_slug !== $demo_slug) {
+                                $demo_manager->renameDemoDir($old_demo_slug, $demo_slug);
                             }
 
                             $image_path = $current_project['image_path'];
@@ -369,7 +454,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 $file_path = $new_file;
                             }
 
-                            $stmt = $pdo->prepare("UPDATE portfolio SET title = :title, title_en = :title_en, description = :description, description_en = :description_en, content = :content, content_en = :content_en, file_path = :file_path, image_path = :image_path, project_link = :project_link, slug = :slug, category = :category, has_privacy_policy = :has_privacy_policy, privacy_policy = :privacy_policy, privacy_policy_en = :privacy_policy_en WHERE id = :id");
+                            $stmt = $pdo->prepare("UPDATE portfolio SET title = :title, title_en = :title_en, description = :description, description_en = :description_en, content = :content, content_en = :content_en, file_path = :file_path, image_path = :image_path, project_link = :project_link, slug = :slug, category = :category, has_privacy_policy = :has_privacy_policy, privacy_policy = :privacy_policy, privacy_policy_en = :privacy_policy_en, demo_slug = :demo_slug, demo_type = :demo_type, demo_html = :demo_html WHERE id = :id");
                             $stmt->execute([
                                 'title' => $title,
                                 'title_en' => $title_en,
@@ -385,6 +470,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 'has_privacy_policy' => $has_privacy_policy,
                                 'privacy_policy' => $privacy_policy,
                                 'privacy_policy_en' => $privacy_policy_en,
+                                'demo_slug' => $demo_slug !== '' ? $demo_slug : null,
+                                'demo_type' => $demo_type,
+                                'demo_html' => $demo_html,
                                 'id' => $id
                             ]);
 
@@ -610,11 +698,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $error_message = 'Geçersiz proje kimliği.';
                 } else {
                     try {
-                        $stmt = $pdo->prepare("SELECT image_path, file_path FROM portfolio WHERE id = :id");
+                        $stmt = $pdo->prepare("SELECT image_path, file_path, demo_slug FROM portfolio WHERE id = :id");
                         $stmt->execute(['id' => $id]);
                         $project = $stmt->fetch(PDO::FETCH_ASSOC);
 
                         if ($project) {
+                            $del_demo_slug = (string)($project['demo_slug'] ?? '');
                             $files_to_delete = [];
                             if (!empty($project['image_path'])) {
                                 $files_to_delete[] = (string)$project['image_path'];
@@ -652,6 +741,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             // Safely remove files after successful commit
                             foreach ($files_to_delete as $f_item) {
                                 safe_delete_upload($f_item);
+                            }
+                            if ($del_demo_slug !== '') {
+                                $demo_manager->deleteDemoDir($del_demo_slug);
                             }
 
                             sync_llms_files($pdo);
@@ -711,6 +803,12 @@ if (isset($_GET['edit'])) {
             $edit_has_privacy_policy = intval($project['has_privacy_policy'] ?? 0);
             $edit_privacy_policy = $project['privacy_policy'] ?? '';
             $edit_privacy_policy_en = $project['privacy_policy_en'] ?? '';
+            $edit_demo_type = (string)($project['demo_type'] ?? 'none');
+            $edit_demo_slug = (string)($project['demo_slug'] ?? '');
+            $edit_demo_html = (string)($project['demo_html'] ?? '');
+            if ($edit_demo_slug !== '') {
+                $demo_listing = $demo_manager->listDirectory($edit_demo_slug, '');
+            }
 
             // Fetch project images
             $stmt_images = $pdo->prepare("SELECT * FROM project_images WHERE project_id = :project_id ORDER BY display_order ASC, id ASC");
@@ -798,6 +896,116 @@ require __DIR__ . '/partials/header.php';
             <div class="form-group">
                 <label for="content_en">Proje Detaylı İçeriği (EN)</label>
                 <textarea id="content_en" name="content_en" rows="8"><?php echo escape($edit_content_en); ?></textarea>
+            </div>
+
+            <!-- Live Demo System Section (ported from balcioglutr) -->
+            <div class="demo-box">
+                <div class="demo-box-header">
+                    <div>
+                        <strong style="font-size:0.96rem;color:var(--text-primary);">Canlı Demo Sayfası (/demo/proje-adi)</strong>
+                        <div class="form-hint">Bilgisayarınızdan HTML/CSS/JS/WASM/3D dosyaları, klasör veya .ZIP paketi yükleyin ya da doğrudan HTML kodu yazın.</div>
+                    </div>
+                    <?php if ($edit_mode && $edit_demo_type !== 'none' && $edit_demo_slug !== ''): ?>
+                        <a href="../demo/<?php echo escape(rawurlencode($edit_demo_slug)); ?>" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-primary">Demoyu Aç</a>
+                    <?php endif; ?>
+                </div>
+
+                <div class="grid grid-2-eq" style="gap:12px;">
+                    <div class="form-group" style="margin:0;">
+                        <label>Demo Modu</label>
+                        <input type="hidden" id="demo_type" name="demo_type" value="<?php echo escape($edit_demo_type); ?>">
+                        <div class="tabs-bar" role="group" aria-label="Demo modu">
+                            <button type="button" class="tab-btn <?php echo $edit_demo_type === 'none' ? 'is-active' : ''; ?>" data-demo-mode="none">Kapalı</button>
+                            <button type="button" class="tab-btn <?php echo $edit_demo_type === 'files' ? 'is-active' : ''; ?>" data-demo-mode="files">Dosya / Klasör / ZIP</button>
+                            <button type="button" class="tab-btn <?php echo $edit_demo_type === 'html' ? 'is-active' : ''; ?>" data-demo-mode="html">HTML Kodu</button>
+                        </div>
+                    </div>
+                    <div class="form-group" style="margin:0;">
+                        <label for="demo_slug">Demo Kısa Adresi (Slug)</label>
+                        <input type="text" id="demo_slug" name="demo_slug" value="<?php echo escape($edit_demo_slug); ?>" placeholder="ornek-demo">
+                        <div id="demo-url-preview" class="form-hint">Yol: /demo/<?php echo escape($edit_demo_slug !== '' ? $edit_demo_slug : 'ornek-demo'); ?></div>
+                    </div>
+                </div>
+
+                <div id="demo-files-wrap" style="display:<?php echo $edit_demo_type === 'files' ? 'grid' : 'none'; ?>;gap:12px;">
+                    <?php if ($edit_mode): ?>
+                        <div id="inline-demo-fm"
+                            style="display:grid;gap:10px;"
+                            data-csrf="<?php echo escape($token); ?>"
+                            data-project-id="<?php echo (int)$edit_id; ?>"
+                            data-current-dir=""
+                            data-demo-slug="<?php echo escape($edit_demo_slug); ?>"
+                            data-api-url="demo_api.php"
+                            data-site-url="<?php echo escape(rtrim(get_site_url(), '/')); ?>">
+                            <div id="fm-status" class="alert" style="display:none;margin:0;"></div>
+                            <nav class="fm-breadcrumb" id="fm-breadcrumb"></nav>
+
+                            <div class="fm-upload-box">
+                                <div class="dropzone" id="fm-dropzone">
+                                    <span id="fm-dropzone-text">Hedef: / (Kök Klasör) — Dosyaları veya .ZIP paketini sürükleyin ya da aşağıdan seçin</span>
+                                </div>
+                                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px;">
+                                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                                        <label for="fm-files-input" class="btn btn-xs btn-secondary" style="cursor:pointer;">Dosya / .ZIP Seç</label>
+                                        <input type="file" id="fm-files-input" multiple accept=".html,.htm,.css,.js,.mjs,.json,.webmanifest,.svg,.png,.jpg,.jpeg,.webp,.avif,.gif,.ico,.woff,.woff2,.ttf,.otf,.txt,.md,.csv,.xml,.map,.pdf,.mp4,.webm,.mp3,.ogg,.wav,.wasm,.glb,.gltf,.bin,.obj,.mtl,.glsl,.vert,.frag,.data,.pck,.zip" style="display:none;">
+                                        <label for="fm-folder-input" class="btn btn-xs btn-secondary" style="cursor:pointer;">Klasör Seç</label>
+                                        <input type="file" id="fm-folder-input" webkitdirectory directory multiple style="display:none;">
+                                    </div>
+                                    <div style="display:flex;align-items:center;gap:8px;">
+                                        <span id="fm-selected-summary" class="form-hint" style="margin:0;"></span>
+                                        <button type="button" id="fm-upload-btn" class="btn btn-xs btn-primary">Bu Klasöre Yükle</button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="fm-toolbar">
+                                <div class="fm-inline-form">
+                                    <input type="text" id="fm-new-folder-name" placeholder="Yeni klasör (örn: assets)" style="width:170px;padding:6px 10px;font-size:0.82rem;">
+                                    <button type="button" id="fm-mkdir-btn" class="btn btn-xs btn-secondary">+ Klasör</button>
+                                </div>
+                                <div class="fm-inline-form">
+                                    <input type="text" id="fm-new-file-name" placeholder="Yeni dosya (örn: index.html)" style="width:180px;padding:6px 10px;font-size:0.82rem;">
+                                    <button type="button" id="fm-newfile-btn" class="btn btn-xs btn-secondary">+ Dosya</button>
+                                </div>
+                            </div>
+
+                            <div class="table-responsive" style="border:1px solid var(--border-color);border-radius:var(--radius-sm);background:var(--bg-main);">
+                                <table class="admin-table" style="margin:0;">
+                                    <thead>
+                                        <tr><th>Ad</th><th>Boyut</th><th style="text-align:right;">İşlemler</th></tr>
+                                    </thead>
+                                    <tbody id="fm-tbody"></tbody>
+                                </table>
+                            </div>
+
+                            <div id="fm-editor-drawer" class="fm-editor-drawer" style="display:none;">
+                                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                                    <strong id="fm-editor-title" style="font-family:var(--font-mono);font-size:0.84rem;"></strong>
+                                    <button type="button" id="fm-editor-close" class="btn btn-xs btn-secondary">Kapat</button>
+                                </div>
+                                <input type="hidden" id="fm-editor-path" value="">
+                                <textarea id="fm-editor-content" rows="12" style="font-family:var(--font-mono);font-size:0.82rem;"></textarea>
+                                <div style="display:flex;justify-content:flex-end;">
+                                    <button type="button" id="fm-editor-save" class="btn btn-xs btn-primary">Dosyayı Kaydet</button>
+                                </div>
+                            </div>
+                        </div>
+                    <?php else: ?>
+                        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                            <label for="demo_files" class="btn btn-xs btn-secondary" style="cursor:pointer;">Dosya / .ZIP Seç</label>
+                            <input type="file" id="demo_files" name="demo_files[]" multiple accept=".html,.htm,.css,.js,.mjs,.json,.webmanifest,.svg,.png,.jpg,.jpeg,.webp,.avif,.gif,.ico,.woff,.woff2,.ttf,.otf,.txt,.md,.csv,.xml,.map,.pdf,.mp4,.webm,.mp3,.ogg,.wav,.wasm,.glb,.gltf,.bin,.obj,.mtl,.glsl,.vert,.frag,.data,.pck,.zip" style="display:none;">
+                            <label for="demo_folder" class="btn btn-xs btn-secondary" style="cursor:pointer;">Tüm Klasörü Seç</label>
+                            <input type="file" id="demo_folder" name="demo_folder[]" webkitdirectory directory multiple style="display:none;">
+                            <span id="demo-selected-summary" class="form-hint" style="margin:0;">Maks. 50 MB. Projeyi kaydettikten sonra canlı dosya yöneticisi açılır.</span>
+                        </div>
+                        <div id="demo-folder-paths-container" style="display:none;"></div>
+                    <?php endif; ?>
+                </div>
+
+                <div id="demo-html-wrap" class="form-group" style="display:<?php echo $edit_demo_type === 'html' ? 'block' : 'none'; ?>;margin:0;">
+                    <label for="demo_html">Demo HTML Kodu (CSS/JS dahil)</label>
+                    <textarea id="demo_html" name="demo_html" rows="8" style="font-family:var(--font-mono);font-size:0.82rem;" placeholder="<!doctype html><html lang=&quot;tr&quot;>..."><?php echo escape($edit_demo_html); ?></textarea>
+                </div>
             </div>
 
             <!-- Privacy Policy Settings Section -->
@@ -938,6 +1146,9 @@ require __DIR__ . '/partials/header.php';
                             <p class="portfolio-desc-brief"><?php echo escape(mb_strimwidth($item['description'], 0, 80, '...')); ?></p>
 
                             <div style="margin: 8px 0; font-size: 0.8rem; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                <?php if (!empty($item['demo_slug']) && ($item['demo_type'] ?? 'none') !== 'none'): ?>
+                                    <a href="../demo/<?php echo escape(rawurlencode((string)$item['demo_slug'])); ?>" target="_blank" rel="noopener noreferrer" class="badge badge-success" style="text-decoration:none;">Demo Aç</a>
+                                <?php endif; ?>
                                 <?php if (!empty($item['has_privacy_policy'])): ?>
                                     <span style="background: rgba(16, 185, 129, 0.15); color: #10b981; padding: 2px 8px; border-radius: 4px; font-weight: 600; font-size: 0.75rem;">Gizlilik: Açık</span>
                                     <a href="../privacy.php?project=<?php echo escape(urlencode((string)$item['slug'])); ?>" target="_blank" rel="noopener noreferrer" style="color: var(--primary); text-decoration: underline; font-size: 0.75rem;">Sayfa &rarr;</a>
@@ -1136,5 +1347,284 @@ require __DIR__ . '/partials/header.php';
             }
         });
     }
+
+    // --- Demo Mode Tabs & Live AJAX File Manager ---
+    (function () {
+        const modeInput = document.getElementById('demo_type');
+        const modeBtns = document.querySelectorAll('[data-demo-mode]');
+        const filesWrap = document.getElementById('demo-files-wrap');
+        const htmlWrap = document.getElementById('demo-html-wrap');
+        const slugInput = document.getElementById('demo_slug');
+        const previewEl = document.getElementById('demo-url-preview');
+
+        function slugifyDemo(str) {
+            const map = { 'ç':'c','Ç':'c','ğ':'g','Ğ':'g','ı':'i','I':'i','İ':'i','ö':'o','Ö':'o','ş':'s','Ş':'s','ü':'u','Ü':'u' };
+            return (str || '').replace(/[çÇğĞıIİöÖşŞüÜ]/g, c => map[c] || c).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+        }
+        function setMode(m) {
+            if (modeInput) modeInput.value = m;
+            modeBtns.forEach(b => b.classList.toggle('is-active', b.getAttribute('data-demo-mode') === m));
+            if (filesWrap) filesWrap.style.display = m === 'files' ? 'grid' : 'none';
+            if (htmlWrap) htmlWrap.style.display = m === 'html' ? 'block' : 'none';
+        }
+        modeBtns.forEach(b => b.addEventListener('click', () => setMode(b.getAttribute('data-demo-mode') || 'none')));
+        if (slugInput && previewEl) {
+            slugInput.addEventListener('input', () => {
+                previewEl.textContent = 'Yol: /demo/' + (slugifyDemo(slugInput.value) || 'ornek-demo');
+            });
+        }
+
+        // Create mode folder paths
+        const createFiles = document.getElementById('demo_files');
+        const createFolder = document.getElementById('demo_folder');
+        const createPaths = document.getElementById('demo-folder-paths-container');
+        const createSummary = document.getElementById('demo-selected-summary');
+        function updateCreateSummary() {
+            if (!createSummary) return;
+            const parts = [];
+            if (createFiles && createFiles.files.length > 0) parts.push(createFiles.files.length + ' dosya');
+            if (createFolder && createFolder.files.length > 0) parts.push('klasörden ' + createFolder.files.length + ' dosya');
+            if (parts.length) createSummary.textContent = 'Hazır: ' + parts.join(' + ');
+        }
+        if (createFiles) createFiles.addEventListener('change', () => { if (createFiles.files.length) setMode('files'); updateCreateSummary(); });
+        if (createFolder && createPaths) {
+            createFolder.addEventListener('change', () => {
+                createPaths.innerHTML = '';
+                Array.from(createFolder.files).forEach(f => {
+                    const h = document.createElement('input');
+                    h.type = 'hidden'; h.name = 'demo_folder_paths[]'; h.value = f.webkitRelativePath || f.name;
+                    createPaths.appendChild(h);
+                });
+                if (createFolder.files.length) setMode('files');
+                updateCreateSummary();
+            });
+        }
+
+        // Edit mode Live AJAX Demo File Manager
+        const fmRoot = document.getElementById('inline-demo-fm');
+        if (!fmRoot) return;
+
+        const apiUrl = fmRoot.getAttribute('data-api-url');
+        const siteUrl = fmRoot.getAttribute('data-site-url');
+        const projectId = fmRoot.getAttribute('data-project-id');
+        const csrf = fmRoot.getAttribute('data-csrf');
+        let curDir = fmRoot.getAttribute('data-current-dir') || '';
+        let curSlug = fmRoot.getAttribute('data-demo-slug') || '';
+
+        const statusEl = document.getElementById('fm-status');
+        const bcEl = document.getElementById('fm-breadcrumb');
+        const tbodyEl = document.getElementById('fm-tbody');
+        const dropzone = document.getElementById('fm-dropzone');
+        const dzText = document.getElementById('fm-dropzone-text');
+        const fInput = document.getElementById('fm-files-input');
+        const dInput = document.getElementById('fm-folder-input');
+        const sumEl = document.getElementById('fm-selected-summary');
+        const upBtn = document.getElementById('fm-upload-btn');
+        const mkdirBtn = document.getElementById('fm-mkdir-btn');
+        const mkdirInp = document.getElementById('fm-new-folder-name');
+        const newFileBtn = document.getElementById('fm-newfile-btn');
+        const newFileInp = document.getElementById('fm-new-file-name');
+        const edDrawer = document.getElementById('fm-editor-drawer');
+        const edTitle = document.getElementById('fm-editor-title');
+        const edPath = document.getElementById('fm-editor-path');
+        const edContent = document.getElementById('fm-editor-content');
+        const edSave = document.getElementById('fm-editor-save');
+        const edClose = document.getElementById('fm-editor-close');
+
+        function flashFm(ok, msg) {
+            if (!statusEl) return;
+            statusEl.style.display = msg ? 'block' : 'none';
+            statusEl.className = 'alert ' + (ok ? 'alert-success' : 'alert-error');
+            statusEl.textContent = msg || '';
+        }
+        function activeSlug() {
+            return (slugInput && slugInput.value.trim()) ? slugifyDemo(slugInput.value.trim()) : curSlug;
+        }
+        function updateFmSum() {
+            if (!sumEl) return;
+            const parts = [];
+            if (fInput && fInput.files.length) parts.push(fInput.files.length + ' dosya');
+            if (dInput && dInput.files.length) parts.push('klasörden ' + dInput.files.length + ' dosya');
+            sumEl.textContent = parts.length ? 'Hazır: ' + parts.join(' + ') : '';
+        }
+        if (fInput) fInput.addEventListener('change', updateFmSum);
+        if (dInput) dInput.addEventListener('change', updateFmSum);
+
+        if (dropzone && fInput) {
+            dropzone.addEventListener('click', () => fInput.click());
+            dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('is-dragover'); });
+            dropzone.addEventListener('dragleave', () => dropzone.classList.remove('is-dragover'));
+            dropzone.addEventListener('drop', e => {
+                e.preventDefault(); dropzone.classList.remove('is-dragover');
+                if (e.dataTransfer && e.dataTransfer.files.length) {
+                    fInput.files = e.dataTransfer.files;
+                    updateFmSum();
+                }
+            });
+        }
+
+        function renderListing(data) {
+            if (!data || !data.listing) return;
+            if (data.demo_slug) {
+                curSlug = data.demo_slug;
+                if (slugInput && !slugInput.value.trim()) {
+                    slugInput.value = curSlug;
+                    if (previewEl) previewEl.textContent = 'Yol: /demo/' + curSlug;
+                }
+            }
+            const l = data.listing;
+            curDir = l.current_dir || '';
+            if (dzText) dzText.textContent = 'Hedef: ' + (curDir ? '/' + curDir : '/ (Kök Klasör)') + ' — Dosyaları veya .ZIP paketini sürükleyin ya da aşağıdan seçin';
+
+            bcEl.innerHTML = '';
+            (l.breadcrumbs || []).forEach((bc, idx) => {
+                if (idx > 0) {
+                    const sep = document.createElement('span');
+                    sep.textContent = '/'; sep.style.color = 'var(--text-muted)';
+                    bcEl.appendChild(sep);
+                }
+                const btn = document.createElement('button');
+                btn.type = 'button'; btn.className = 'tab-btn' + (bc.path === curDir ? ' is-active' : '');
+                btn.style.padding = '3px 8px'; btn.textContent = bc.name;
+                btn.addEventListener('click', () => loadDir(bc.path));
+                bcEl.appendChild(btn);
+            });
+            const right = document.createElement('div');
+            right.style.cssText = 'margin-left:auto;display:flex;gap:6px;';
+            if (l.parent_dir !== null && l.parent_dir !== undefined) {
+                const up = document.createElement('button');
+                up.type = 'button'; up.className = 'btn btn-xs btn-secondary'; up.textContent = 'Üst Klasör';
+                up.addEventListener('click', () => loadDir(l.parent_dir));
+                right.appendChild(up);
+            }
+            const rf = document.createElement('button');
+            rf.type = 'button'; rf.className = 'btn btn-xs btn-secondary'; rf.textContent = 'Yenile';
+            rf.addEventListener('click', () => loadDir(curDir));
+            right.appendChild(rf);
+            bcEl.appendChild(right);
+
+            tbodyEl.innerHTML = '';
+            const folders = l.folders || [];
+            const files = l.files || [];
+            folders.forEach(fld => {
+                const tr = document.createElement('tr');
+                const td1 = document.createElement('td');
+                const openBtn = document.createElement('button');
+                openBtn.type = 'button'; openBtn.className = 'fm-entry-link';
+                openBtn.textContent = fld.name + '/';
+                openBtn.addEventListener('click', () => loadDir(fld.path));
+                td1.appendChild(openBtn);
+                const td2 = document.createElement('td');
+                td2.style.cssText = 'font-family:var(--font-mono);font-size:0.78rem;color:var(--text-muted);';
+                td2.textContent = fld.items + ' öğe';
+                const td3 = document.createElement('td'); td3.style.textAlign = 'right';
+                const del = document.createElement('button');
+                del.type = 'button'; del.className = 'btn btn-xs btn-danger-outline'; del.textContent = 'Sil';
+                del.addEventListener('click', () => deleteEntry(fld.path));
+                td3.appendChild(del);
+                tr.append(td1, td2, td3);
+                tbodyEl.appendChild(tr);
+            });
+            files.forEach(fil => {
+                const tr = document.createElement('tr');
+                const td1 = document.createElement('td');
+                td1.style.cssText = 'font-family:var(--font-mono);font-size:0.82rem;';
+                td1.textContent = fil.name;
+                const td2 = document.createElement('td');
+                td2.style.cssText = 'font-family:var(--font-mono);font-size:0.78rem;color:var(--text-muted);';
+                td2.textContent = (fil.size / 1024).toFixed(1) + ' KB';
+                const td3 = document.createElement('td'); td3.style.textAlign = 'right';
+                const wrap = document.createElement('div'); wrap.style.cssText = 'display:inline-flex;gap:6px;';
+                if (curSlug) {
+                    const view = document.createElement('a');
+                    view.href = siteUrl + '/demo/' + encodeURIComponent(curSlug) + '/' + fil.path;
+                    view.target = '_blank'; view.rel = 'noopener noreferrer';
+                    view.className = 'btn btn-xs btn-secondary'; view.textContent = 'Aç';
+                    wrap.appendChild(view);
+                }
+                if (fil.editable) {
+                    const eb = document.createElement('button');
+                    eb.type = 'button'; eb.className = 'btn btn-xs btn-primary-outline'; eb.textContent = 'Düzenle';
+                    eb.addEventListener('click', () => openEditor(fil.path));
+                    wrap.appendChild(eb);
+                }
+                const del = document.createElement('button');
+                del.type = 'button'; del.className = 'btn btn-xs btn-danger-outline'; del.textContent = 'Sil';
+                del.addEventListener('click', () => deleteEntry(fil.path));
+                wrap.appendChild(del);
+                td3.appendChild(wrap);
+                tr.append(td1, td2, td3);
+                tbodyEl.appendChild(tr);
+            });
+            if (!folders.length && !files.length) {
+                const tr = document.createElement('tr');
+                const td = document.createElement('td'); td.colSpan = 3;
+                td.className = 'empty-text'; td.textContent = 'Bu klasör boş. Yukarıdan dosya/.ZIP veya klasör yükleyin.';
+                tr.appendChild(td); tbodyEl.appendChild(tr);
+            }
+        }
+
+        function loadDir(dir) {
+            const q = new URLSearchParams({ action: 'list', project_id: projectId, dir: dir || '', slug: activeSlug() });
+            fetch(apiUrl + '?' + q.toString(), { headers: { 'Accept': 'application/json' } })
+                .then(r => r.json()).then(d => { if (d.ok) renderListing(d); else flashFm(false, d.error || 'Liste yüklenemedi.'); })
+                .catch(() => flashFm(false, 'Bağlantı hatası.'));
+        }
+        function postFm(fd) {
+            fd.append('project_id', projectId);
+            fd.append('target_dir', curDir);
+            fd.append('demo_slug', activeSlug());
+            fd.append('csrf_token', csrf);
+            return fetch(apiUrl, { method: 'POST', headers: { 'X-CSRF-Token': csrf, 'Accept': 'application/json' }, body: fd })
+                .then(r => r.json());
+        }
+        function deleteEntry(p) {
+            if (!confirm('Silmek istediğinize emin misiniz: ' + p)) return;
+            const fd = new FormData(); fd.append('action', 'delete'); fd.append('entry_path', p);
+            postFm(fd).then(d => { flashFm(d.ok, d.message || d.error); if (d.ok) renderListing(d); });
+        }
+        function openEditor(p) {
+            const q = new URLSearchParams({ action: 'read', project_id: projectId, file: p, slug: activeSlug() });
+            fetch(apiUrl + '?' + q.toString(), { headers: { 'Accept': 'application/json' } })
+                .then(r => r.json()).then(d => {
+                    if (!d.ok) { flashFm(false, d.error || 'Dosya açılamadı.'); return; }
+                    edTitle.textContent = d.path; edPath.value = d.path; edContent.value = d.content;
+                    edDrawer.style.display = 'grid';
+                });
+        }
+        if (edClose) edClose.addEventListener('click', () => { edDrawer.style.display = 'none'; });
+        if (edSave) edSave.addEventListener('click', () => {
+            const fd = new FormData(); fd.append('action', 'save_file');
+            fd.append('file_path', edPath.value); fd.append('file_content', edContent.value);
+            postFm(fd).then(d => { flashFm(d.ok, d.message || d.error); if (d.ok) renderListing(d); });
+        });
+        if (upBtn) upBtn.addEventListener('click', () => {
+            const fd = new FormData(); fd.append('action', 'upload');
+            if (fInput) Array.from(fInput.files).forEach(f => fd.append('demo_files[]', f));
+            if (dInput) Array.from(dInput.files).forEach(f => { fd.append('demo_folder[]', f); fd.append('demo_folder_paths[]', f.webkitRelativePath || f.name); });
+            postFm(fd).then(d => {
+                flashFm(d.ok, d.message || d.error);
+                if (d.ok) {
+                    if (fInput) fInput.value = ''; if (dInput) dInput.value = ''; updateFmSum();
+                    renderListing(d);
+                }
+            });
+        });
+        if (mkdirBtn && mkdirInp) mkdirBtn.addEventListener('click', () => {
+            const name = mkdirInp.value.trim(); if (!name) return;
+            const fd = new FormData(); fd.append('action', 'mkdir'); fd.append('folder_name', name);
+            postFm(fd).then(d => { flashFm(d.ok, d.message || d.error); if (d.ok) { mkdirInp.value = ''; renderListing(d); } });
+        });
+        if (newFileBtn && newFileInp) newFileBtn.addEventListener('click', () => {
+            const name = newFileInp.value.trim(); if (!name) return;
+            const fd = new FormData(); fd.append('action', 'save_file'); fd.append('file_name', name); fd.append('file_content', '');
+            postFm(fd).then(d => {
+                flashFm(d.ok, d.message || d.error);
+                if (d.ok) { newFileInp.value = ''; renderListing(d); if (d.saved_file) openEditor(d.saved_file); }
+            });
+        });
+
+        loadDir('');
+    })();
 </script>
 <?php require __DIR__ . '/partials/footer.php'; ?>

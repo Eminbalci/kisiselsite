@@ -3,9 +3,11 @@ declare(strict_types=1);
 
 require_once 'includes/db.php';
 require_once 'includes/functions.php';
+require_once 'includes/demo_manager.php';
 
 // Fetch settings
 $settings = get_settings($pdo);
+$demo_manager = new DemoManager(__DIR__);
 
 // Initialize language and log view
 $lang = get_lang();
@@ -386,12 +388,20 @@ if (!empty($same_as)) {
                                     <span><?php echo __('Detayları Gör', 'View Details'); ?></span>
                                     <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
                                 </a>
-                                <?php if ($proj_link !== ''): ?>
-                                    <a href="<?php echo escape($proj_link); ?>" target="_blank" rel="noopener noreferrer" class="portfolio-card-link portfolio-ext-link">
-                                        <span>GitHub</span>
-                                        <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7"/><path d="M7 7h10v10"/></svg>
-                                    </a>
-                                <?php endif; ?>
+                                <div style="display:inline-flex;align-items:center;gap:10px;">
+                                    <?php if ($demo_manager->hasActiveDemo($item)): ?>
+                                        <a href="demo/<?php echo escape(rawurlencode((string)$item['demo_slug'])); ?>" target="_blank" rel="noopener noreferrer" class="portfolio-card-link" style="font-size:0.8rem;">
+                                            <span>Demo</span>
+                                            <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                                        </a>
+                                    <?php endif; ?>
+                                    <?php if ($proj_link !== ''): ?>
+                                        <a href="<?php echo escape($proj_link); ?>" target="_blank" rel="noopener noreferrer" class="portfolio-card-link portfolio-ext-link">
+                                            <span>GitHub</span>
+                                            <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7"/><path d="M7 7h10v10"/></svg>
+                                        </a>
+                                    <?php endif; ?>
+                                </div>
                             </div>
                         </div>
                     </article>

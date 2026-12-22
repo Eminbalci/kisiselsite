@@ -54,6 +54,13 @@ RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteRule ^blog/([^/]+)/?$ blog.php?slug=$1 [L,QSA]
 
+# Route project live demos (/demo/<slug> and /demo/<slug>/<asset>)
+RewriteRule ^demo/([^/]+)/?$ demo.php?slug=$1 [L,QSA]
+RewriteRule ^demo/([^/]+)/(.+)$ demo.php?slug=$1&asset=$2 [L,QSA]
+
+# Explicitly deny direct access to internal folders
+RewriteRule ^(includes|data|docs|demos)/ - [F,L]
+
 # Disable directory listing globally
 Options -Indexes
 
@@ -87,8 +94,7 @@ ErrorDocument 404 /404.php
   </IfModule>
 </FilesMatch>
 
-# Explicitly deny direct access to internal folders
-RewriteRule ^(includes|data|docs)/ - [F,L]
+# Explicitly deny direct access to internal folders (handled above for includes/data/docs/demos)
 
 # Block common exploit query strings
 RewriteCond %{QUERY_STRING} (union\s+(all\s+)?select|information_schema|base64_encode|concat\(|sleep\(|benchmark\(|<script|javascript:) [NC]
