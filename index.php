@@ -250,10 +250,29 @@ if (!empty($same_as)) {
     <!-- Hero Section -->
     <section class="hero" id="hakkimda">
         <div class="hero-content">
+            <?php
+            $badge_enabled = ($settings['status_badge_enabled'] ?? '1') !== '0';
+            $badge_tr = array_key_exists('status_badge_text', $settings)
+                ? trim((string)$settings['status_badge_text'])
+                : 'İş birliklerine ve yeni projelere açık';
+            $badge_en = array_key_exists('status_badge_text_en', $settings)
+                ? trim((string)$settings['status_badge_text_en'])
+                : 'Open to collaborations & new projects';
+            $badge_text = $lang === 'en' ? ($badge_en !== '' ? $badge_en : $badge_tr) : $badge_tr;
+            $badge_color_map = [
+                'green' => 'var(--success)',
+                'amber' => 'var(--warning)',
+                'red'   => 'var(--danger)',
+                'muted' => 'var(--text-muted)',
+            ];
+            $badge_dot_color = $badge_color_map[$settings['status_badge_color'] ?? 'green'] ?? 'var(--success)';
+            ?>
+            <?php if ($badge_enabled && $badge_text !== ''): ?>
             <div class="hero-badge">
-                <span class="status-dot" aria-hidden="true"></span>
-                <span><?php echo __('İş birliklerine ve yeni projelere açık', 'Open to collaborations & new projects'); ?></span>
+                <span class="status-dot" style="background: <?php echo escape($badge_dot_color); ?>;" aria-hidden="true"></span>
+                <span><?php echo escape($badge_text); ?></span>
             </div>
+            <?php endif; ?>
             <h1 class="hero-title"><span><?php echo escape($admin_name); ?></span></h1>
             <h2 class="hero-role"><?php echo escape(get_setting_lang($settings, 'admin_title')); ?></h2>
             <p class="hero-desc"><?php echo nl2br(escape(get_setting_lang($settings, 'about_text'))); ?></p>

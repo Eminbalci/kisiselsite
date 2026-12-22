@@ -63,6 +63,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($about_text_en === '' && $about_text !== '') {
                 $about_text_en = auto_translate($about_text, 'tr', 'en');
             }
+            $status_badge_enabled = isset($_POST['status_badge_enabled']) ? '1' : '0';
+            $status_badge_text = trim((string)($_POST['status_badge_text'] ?? ''));
+            $status_badge_text_en = trim((string)($_POST['status_badge_text_en'] ?? ''));
+            if ($status_badge_text_en === '' && $status_badge_text !== '') {
+                $status_badge_text_en = auto_translate($status_badge_text, 'tr', 'en');
+            }
+            $status_badge_color = in_array($_POST['status_badge_color'] ?? 'green', ['green', 'amber', 'red', 'muted'], true)
+                ? (string)$_POST['status_badge_color']
+                : 'green';
             $github_link = sanitize_url((string)($_POST['github_link'] ?? ''));
             $linkedin_link = sanitize_url((string)($_POST['linkedin_link'] ?? ''));
             $instagram_link = sanitize_url((string)($_POST['instagram_link'] ?? ''));
@@ -84,6 +93,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'admin_title_en' => $admin_title_en,
                         'about_text' => $about_text,
                         'about_text_en' => $about_text_en,
+                        'status_badge_enabled' => $status_badge_enabled,
+                        'status_badge_text' => $status_badge_text,
+                        'status_badge_text_en' => $status_badge_text_en,
+                        'status_badge_color' => $status_badge_color,
                         'github_link' => $github_link,
                         'linkedin_link' => $linkedin_link,
                         'instagram_link' => $instagram_link,
@@ -542,6 +555,34 @@ require __DIR__ . '/partials/header.php';
                 <div class="form-group">
                     <label for="about_text_en">Hakkımda Yazısı (EN)</label>
                     <textarea id="about_text_en" name="about_text_en" rows="4"><?php echo escape($settings['about_text_en'] ?? ''); ?></textarea>
+                </div>
+            </div>
+
+            <div style="padding:14px;background:var(--bg-subtle);border:1px solid var(--border-color);border-radius:var(--radius-sm);margin-bottom:16px;">
+                <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;">
+                    <label style="display:flex;align-items:center;gap:8px;margin:0;font-weight:600;font-size:0.86rem;cursor:pointer;color:var(--text-primary);">
+                        <input type="checkbox" name="status_badge_enabled" value="1" <?php echo ($settings['status_badge_enabled'] ?? '1') !== '0' ? 'checked' : ''; ?> style="width:auto;cursor:pointer;">
+                        Hero Durum Rozetini Göster
+                    </label>
+                    <div style="display:flex;align-items:center;gap:8px;">
+                        <label for="status_badge_color" style="margin:0;font-size:0.8rem;color:var(--text-secondary);">Nokta Rengi:</label>
+                        <select id="status_badge_color" name="status_badge_color" style="width:auto;padding:6px 10px;font-size:0.82rem;background:var(--bg-main);border:1px solid var(--border-color);border-radius:var(--radius-sm);color:var(--text-primary);">
+                            <option value="green" <?php echo ($settings['status_badge_color'] ?? 'green') === 'green' ? 'selected' : ''; ?>>Yeşil (Müsait / Açık)</option>
+                            <option value="amber" <?php echo ($settings['status_badge_color'] ?? 'green') === 'amber' ? 'selected' : ''; ?>>Sarı (Meşgul / Sınırlı)</option>
+                            <option value="red" <?php echo ($settings['status_badge_color'] ?? 'green') === 'red' ? 'selected' : ''; ?>>Kırmızı (Kapalı)</option>
+                            <option value="muted" <?php echo ($settings['status_badge_color'] ?? 'green') === 'muted' ? 'selected' : ''; ?>>Gri (Nötr)</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="grid grid-2-eq" style="gap:12px;">
+                    <div class="form-group" style="margin:0;">
+                        <label for="status_badge_text">Durum Rozeti Metni (TR)</label>
+                        <input type="text" id="status_badge_text" name="status_badge_text" value="<?php echo escape($settings['status_badge_text'] ?? 'İş birliklerine ve yeni projelere açık'); ?>" placeholder="Örn: İş birliklerine ve yeni projelere açık">
+                    </div>
+                    <div class="form-group" style="margin:0;">
+                        <label for="status_badge_text_en">Durum Rozeti Metni (EN)</label>
+                        <input type="text" id="status_badge_text_en" name="status_badge_text_en" value="<?php echo escape($settings['status_badge_text_en'] ?? 'Open to collaborations & new projects'); ?>" placeholder="Boş bırakırsanız otomatik çevrilir">
+                    </div>
                 </div>
             </div>
 

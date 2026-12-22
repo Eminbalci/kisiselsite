@@ -33,7 +33,8 @@ vendor/
 composer.phar
 composer.lock
 
-# Logs and Scratch Files
+# Logs, Archives and Scratch Files
+*.zip
 test.php
 test2.php
 test3.php
