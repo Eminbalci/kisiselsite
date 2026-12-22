@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/../includes/functions.php';
+require_once __DIR__ . '/../includes/mailer.php';
 
 header('Content-Type: application/json; charset=UTF-8');
 header('X-Content-Type-Options: nosniff');
@@ -13,8 +14,12 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit;
 }
 
+// Client IP detection (anti-spoofing)
+$ip = get_client_ip();
+
 // Honeypot bot protection: if hidden field is filled, silently discard
 if (!empty($_POST['website_url'])) {
+    log_security_event($pdo, 'honeypot_contact', 'low', 'Honeypot field triggered on contact form.', $ip);
     echo json_encode(['success' => true, 'message' => 'Mesajınız başarıyla gönderildi! / Your message has been sent successfully!']);
     exit;
 }
@@ -22,13 +27,21 @@ if (!empty($_POST['website_url'])) {
 // CSRF Verification
 $csrf_token = $_POST['csrf_token'] ?? '';
 if (!verify_csrf_token($csrf_token)) {
+    log_security_event($pdo, 'csrf_contact', 'medium', 'Invalid CSRF token on contact form.', $ip);
     http_response_code(403);
     echo json_encode(['success' => false, 'message' => 'Güvenlik doğrulaması başarısız oldu (CSRF). Lütfen sayfayı yenileyip tekrar deneyin. / Security verification failed.']);
     exit;
 }
 
-// Client IP detection (anti-spoofing)
-$ip = get_client_ip();
+// HMAC Form Timing Anti-Bot Check (if fields are provided, verify they are valid and >= 2s old)
+if (isset($_POST['form_ts']) || isset($_POST['form_sig'])) {
+    if (!verify_form_time_token($_POST['form_ts'] ?? '', $_POST['form_sig'] ?? '', 2, 14400)) {
+        log_security_event($pdo, 'bot_timing_contact', 'low', 'Contact form submitted too fast or with invalid timing signature.', $ip);
+        http_response_code(429);
+        echo json_encode(['success' => false, 'message' => 'Lütfen formu göndermeden önce birkaç saniye bekleyin veya sayfayı yenileyin. / Please wait a moment or refresh the page.']);
+        exit;
+    }
+}
 
 // Rate limiting Layer 1: Fast session cooldown check (60 seconds)
 if (isset($_SESSION['last_contact_time']) && (time() - (int)$_SESSION['last_contact_time'] < 60)) {
@@ -52,6 +65,7 @@ if (!$rate_limit['allowed']) {
 
     if ($rate_limit['reason'] === 'hourly_limit') {
         $minutes = (int)ceil($retry_after / 60);
+        log_security_event($pdo, 'contact_rate_limit', 'medium', 'Hourly contact form limit reached.', $ip);
         $msg = "Mesaj gönderme sınırına ulaştınız (1 saatte en fazla 5 mesaj). Lütfen {$minutes} dakika sonra tekrar deneyin. / You have reached the message limit (max 5 per hour). Please try again in {$minutes} minutes.";
     } else {
         $msg = "Lütfen yeni bir mesaj göndermeden önce {$retry_after} saniye bekleyin. / Please wait {$retry_after} seconds before sending another message.";
@@ -88,16 +102,31 @@ if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
 }
 
 try {
-    $stmt = $pdo->prepare("INSERT INTO messages (name, email, message, is_read, ip_address, date_sent) VALUES (:name, :email, :message, 0, :ip, :now)");
+    $now = date('Y-m-d H:i:s');
+    $stmt = $pdo->prepare(
+        "INSERT INTO messages (name, email, message, is_read, ip_address, email_status, date_sent)
+         VALUES (:name, :email, :message, 0, :ip, 'pending', :now)"
+    );
     $stmt->execute([
         'name' => $name,
         'email' => $email,
         'message' => $message,
         'ip' => $ip,
-        'now' => date('Y-m-d H:i:s')
+        'now' => $now
     ]);
-    
+    $message_id = (int)$pdo->lastInsertId();
+
     $_SESSION['last_contact_time'] = time();
+
+    // Trigger automatic email notification (non-blocking: failure never breaks visitor submission)
+    try {
+        $settings = get_settings($pdo);
+        $site_url = get_site_url();
+        send_contact_notification($pdo, $settings, $message_id, $name, $email, $message, $ip, $now, $site_url);
+    } catch (Throwable $mailEx) {
+        error_log("Contact notification email error: " . $mailEx->getMessage());
+    }
+
     echo json_encode(['success' => true, 'message' => 'Mesajınız başarıyla gönderildi! / Your message has been sent successfully!']);
 } catch (Throwable $e) {
     error_log("Contact API insert error: " . $e->getMessage());

@@ -1,7 +1,7 @@
 <?php
-require_once '../includes/db.php';
-require_once '../includes/auth.php';
-require_once '../includes/functions.php';
+require_once __DIR__ . '/../includes/db.php';
+require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/functions.php';
 
 // Force login
 require_login();
@@ -46,6 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'percentage' => $percentage,
                         'category' => $category
                     ]);
+                    sync_llms_files($pdo);
                     $success_message = 'Yetenek başarıyla eklendi.';
                 } catch (Throwable $e) {
                     error_log("Skill add error: " . $e->getMessage());
@@ -53,14 +54,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
         } elseif ($action === 'edit') {
-            $id = intval($_POST['id']);
-            $name = trim($_POST['name']);
-            $name_en = trim($_POST['name_en'] ?? '');
+            $id = intval($_POST['id'] ?? 0);
+            $name = trim((string)($_POST['name'] ?? ''));
+            $name_en = trim((string)($_POST['name_en'] ?? ''));
             if (empty($name_en) && !empty($name)) $name_en = auto_translate($name, 'tr', 'en');
-            $percentage = intval($_POST['percentage']);
-            $category = trim($_POST['category']);
+            $percentage = intval($_POST['percentage'] ?? 0);
+            $category = trim((string)($_POST['category'] ?? ''));
             
-            if (empty($name) || empty($category) || $_POST['percentage'] === '') {
+            if ($id <= 0) {
+                $error_message = 'Geçersiz yetenek ID.';
+            } elseif (empty($name) || empty($category) || ($_POST['percentage'] ?? '') === '') {
                 $error_message = 'Tüm alanları doldurmak zorunludur.';
             } elseif ($percentage < 0 || $percentage > 100) {
                 $error_message = 'Yüzde değeri 0 ile 100 arasında olmalıdır.';
@@ -74,6 +77,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'category' => $category,
                         'id' => $id
                     ]);
+                    sync_llms_files($pdo);
                     $success_message = 'Yetenek başarıyla güncellendi.';
                 } catch (Throwable $e) {
                     error_log("Skill update error: " . $e->getMessage());
@@ -83,11 +87,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($action === 'delete') {
             $id = intval($_POST['id'] ?? 0);
             if ($id <= 0) {
-                $error_message = 'Gecersiz yetenek ID.';
+                $error_message = 'Geçersiz yetenek ID.';
             } else {
                 try {
                     $stmt = $pdo->prepare("DELETE FROM skills WHERE id = :id");
                     $stmt->execute(['id' => $id]);
+                    sync_llms_files($pdo);
                     $success_message = 'Yetenek başarıyla silindi.';
                 } catch (Throwable $e) {
                     error_log("Skill delete error: " . $e->getMessage());
@@ -170,90 +175,15 @@ $skill_categories = $stmt->fetchAll();
 
 // Generate CSRF token
 $token = generate_csrf_token();
+
+$admin_page_title = 'Yetenek Yönetimi';
+$active_page = 'skills';
+require __DIR__ . '/partials/header.php';
 ?>
-<!DOCTYPE html>
-<html lang="tr">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Yönetim Paneli | Yetenekler</title>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../admin-style.css">
-    <!-- Favicon -->
-    <?php if (!empty($settings['site_favicon']) && file_exists('../uploads/' . $settings['site_favicon'])): ?>
-        <link rel="icon" type="<?php 
-            $fav_ext = pathinfo($settings['site_favicon'], PATHINFO_EXTENSION);
-            if ($fav_ext === 'svg') echo 'image/svg+xml';
-            elseif ($fav_ext === 'ico') echo 'image/x-icon';
-            else echo 'image/' . $fav_ext;
-        ?>" href="../uploads/<?php echo escape($settings['site_favicon']); ?>">
-    <?php endif; ?>
-</head>
-<body>
-    <header class="admin-header">
-        <div class="header-logo">
-            <h1>Portföy Admin</h1>
-        </div>
-        <div class="user-info">
-            <span>Hoş geldiniz, <strong><?php echo escape($_SESSION['admin_username']); ?></strong></span>
-            <a href="logout.php?csrf=<?php echo urlencode(generate_csrf_token()); ?>" class="btn btn-sm btn-danger">Çıkış Yap</a>
-        </div>
-    </header>
+<h2>Yetenek Yönetimi</h2>
+<p class="main-subtitle">Sitenizde listelenecek yetenekleri ve seviyelerini buradan düzenleyebilirsiniz.</p>
 
-    <div class="admin-container">
-        <aside class="admin-sidebar">
-            <nav class="admin-nav">
-                <a href="index.php" class="nav-item">
-                    <span class="icon">⚙️</span> Genel Ayarlar
-                </a>
-                <a href="skills.php" class="nav-item active">
-                    <span class="icon">📊</span> Yetenekler
-                </a>
-                <a href="portfolio.php" class="nav-item">
-                    <span class="icon">💼</span> Portföy
-                </a>
-                <a href="blog.php" class="nav-item">
-                    <span class="icon">📝</span> Blog
-                </a>
-                <a href="comments.php" class="nav-item">
-                    <span class="icon">💬</span> Yorumlar
-                </a>
-                <a href="timeline.php" class="nav-item">
-                    <span class="icon">⏳</span> Zaman Çizelgesi
-                </a>
-                <a href="certificates.php" class="nav-item">
-                    <span class="icon">🏆</span> Sertifikalar
-                </a>
-                <a href="references.php" class="nav-item">
-                    <span class="icon">🤝</span> Referanslar
-                </a>
-                <a href="messages.php" class="nav-item">
-                    <span class="icon">✉️</span> Gelen Kutusu
-                </a>
-                <div class="nav-divider"></div>
-                <a href="../index.php" target="_blank" class="nav-item">
-                    <span class="icon">🌐</span> Siteyi Görüntüle
-                </a>
-                <a href="../cv.php?lang=tr" target="_blank" class="nav-item" style="color: var(--brand-secondary);">
-                    <span class="icon">📄</span> CV İndir (TR)
-                </a>
-                <a href="../cv.php?lang=en" target="_blank" class="nav-item" style="color: var(--brand-secondary);">
-                    <span class="icon">📄</span> CV İndir (EN)
-                </a>
-            </nav>
-        </aside>
-
-        <main class="admin-main">
-            <h2>Yetenek Yönetimi</h2>
-            <p class="main-subtitle">Sitenizde listelenecek yetenekleri ve seviyelerini buradan düzenleyebilirsiniz.</p>
-
-            <?php if (!empty($success_message)): ?>
-                <div class="alert alert-success"><?php echo escape($success_message); ?></div>
-            <?php endif; ?>
-
-            <?php if (!empty($error_message)): ?>
-                <div class="alert alert-error"><?php echo escape($error_message); ?></div>
-            <?php endif; ?>
+<?php require __DIR__ . '/partials/alerts.php'; ?>
 
             <div class="grid grid-2">
                 <!-- Left Column -->
@@ -266,7 +196,7 @@ $token = generate_csrf_token();
                             <input type="hidden" name="action" value="<?php echo $edit_mode ? 'edit' : 'add'; ?>">
                             
                             <?php if ($edit_mode): ?>
-                                <input type="hidden" name="id" value="<?php echo $edit_id; ?>">
+                                <input type="hidden" name="id" value="<?php echo (int)$edit_id; ?>">
                             <?php endif; ?>
 
                             <div class="form-group">
@@ -281,7 +211,7 @@ $token = generate_csrf_token();
 
                             <div class="form-group">
                                 <label for="percentage">Seviye (Yüzde %)</label>
-                                <input type="number" id="percentage" name="percentage" min="0" max="100" value="<?php echo escape($edit_percentage); ?>" required>
+                                <input type="number" id="percentage" name="percentage" min="0" max="100" value="<?php echo (int)$edit_percentage; ?>" required>
                             </div>
 
                             <div class="form-group">
@@ -341,8 +271,8 @@ $token = generate_csrf_token();
                                         <form action="skills.php" method="POST" onsubmit="return confirm('Bu kategoriyi silmek istediğinize emin misiniz? Kategoriyi sildiğinizde bu kategorideki yeteneklerinizi düzenlemeniz gerekebilir.');" style="display: inline; margin: 0; padding: 0;">
                                             <input type="hidden" name="csrf_token" value="<?php echo escape($token); ?>">
                                             <input type="hidden" name="action" value="delete_category">
-                                            <input type="hidden" name="category_id" value="<?php echo $cat['id']; ?>">
-                                            <button type="submit" style="background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 0.85rem;" onmouseover="this.style.color='#ef4444'" onmouseout="this.style.color='var(--text-muted)'">❌ Sil</button>
+                                            <input type="hidden" name="category_id" value="<?php echo (int)$cat['id']; ?>">
+                                            <button type="submit" class="btn btn-xs btn-danger-outline">Sil</button>
                                         </form>
                                     </div>
                                 <?php endforeach; ?>
@@ -374,18 +304,18 @@ $token = generate_csrf_token();
                                             <td><strong><?php echo escape($s['name']); ?></strong></td>
                                             <td>
                                                 <div class="admin-progress-container">
-                                                    <span>%<?php echo escape($s['percentage']); ?></span>
-                                                    <div class="admin-progress-bar" style="width: <?php echo escape($s['percentage']); ?>%;"></div>
+                                                    <span>%<?php echo (int)$s['percentage']; ?></span>
+                                                    <div class="admin-progress-bar" style="width: <?php echo (int)$s['percentage']; ?>%;"></div>
                                                 </div>
                                             </td>
                                             <td>
                                                 <div class="flex gap-0-5">
-                                                    <a href="skills.php?edit=<?php echo $s['id']; ?>" class="btn btn-sm btn-primary-outline">Düzenle</a>
+                                                    <a href="skills.php?edit=<?php echo (int)$s['id']; ?>" class="btn btn-sm btn-primary-outline">Düzenle</a>
                                                     
                                                     <form action="skills.php" method="POST" onsubmit="return confirm('Bu yeteneği silmek istediğinize emin misiniz?');" style="display:inline;">
                                                         <input type="hidden" name="csrf_token" value="<?php echo escape($token); ?>">
                                                         <input type="hidden" name="action" value="delete">
-                                                        <input type="hidden" name="id" value="<?php echo $s['id']; ?>">
+                                                        <input type="hidden" name="id" value="<?php echo (int)$s['id']; ?>">
                                                         <button type="submit" class="btn btn-sm btn-danger-outline">Sil</button>
                                                     </form>
                                                 </div>
@@ -398,7 +328,4 @@ $token = generate_csrf_token();
                     <?php endif; ?>
                 </div>
             </div>
-        </main>
-    </div>
-</body>
-</html>
+<?php require __DIR__ . '/partials/footer.php'; ?>

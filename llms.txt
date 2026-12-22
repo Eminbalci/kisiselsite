@@ -1,0 +1,31 @@
+# Muhammet Emin Balcıoğlu
+
+> Computer Engineering Student - I am a student who, after studying Mechatronics Engineering for 3 years, changed my mind and switched to Computer Engineering. I constantly improve myself during the software development process; I design projects using Python, C#, Java, flutter and Web tec...
+
+This file provides a structured index for AI systems and LLMs following the llms.txt specification.
+
+## Main Pages
+- [Homepage](https://muhammeteminbalcioglu.com/): Personal portfolio, skills, timeline, projects, certificates, blog, and contact form.
+- [CV / Resume (TR)](https://muhammeteminbalcioglu.com/cv.php?lang=tr): Printable Turkish resume.
+- [CV / Resume (EN)](https://muhammeteminbalcioglu.com/cv.php?lang=en): Printable English resume.
+- [Full Profile Text](https://muhammeteminbalcioglu.com/llms-full.txt): Complete plain-text Markdown summary of skills, projects, timeline, and articles.
+- [Privacy Policy](https://muhammeteminbalcioglu.com/privacy.html): General privacy policy for web and mobile applications.
+- [XML Sitemap](https://muhammeteminbalcioglu.com/sitemap.xml): Machine-readable site map.
+
+## Projects
+- [Honey Recipes (Mobil)](https://muhammeteminbalcioglu.com/proje/bal-tarifler): Recipe App
+  - [Privacy Policy - Honey Recipes](https://muhammeteminbalcioglu.com/privacy/bal-tarifler)
+- [Honey Gamepad (Mobil)](https://muhammeteminbalcioglu.com/proje/bal-gamepad): Application that turns your Android phone into a joystick.
+  - [Privacy Policy - Honey Gamepad](https://muhammeteminbalcioglu.com/privacy/bal-gamepad)
+- [CV Creation Application (Web)](https://muhammeteminbalcioglu.com/proje/cv-olusturma-uygulamasi): ATS Supported CV Creation Application
+- [Food Ordering System (Mobil)](https://muhammeteminbalcioglu.com/proje/yemek-siparis-sistemi): Food Cart-like food ordering system
+  - [Privacy Policy - Food Ordering System](https://muhammeteminbalcioglu.com/privacy/yemek-siparis-sistemi)
+
+## Contact & Profiles
+- Email: iletisim@muhammeteminbalcioglu.com
+- GitHub: https://github.com/Eminbalci
+- LinkedIn: https://www.linkedin.com/in/1eminbalci
+- Security Policy: https://muhammeteminbalcioglu.com/.well-known/security.txt
+
+## Disallowed / Private Areas
+- `/admin/`, `/api/`, `/includes/`, `/data/`, `/docs/` are restricted and not intended for indexing.

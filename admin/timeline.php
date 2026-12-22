@@ -1,7 +1,7 @@
 <?php
-require_once '../includes/db.php';
-require_once '../includes/auth.php';
-require_once '../includes/functions.php';
+require_once __DIR__ . '/../includes/db.php';
+require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/functions.php';
 
 // Force login
 require_login();
@@ -64,11 +64,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             'description_en' => $description_en,
                             'display_order' => $display_order
                         ]);
+                        sync_llms_files($pdo);
                         $success_message = 'Zaman çizelgesi öğesi başarıyla eklendi.';
                     } else {
                         $id = intval($_POST['id'] ?? 0);
                         if ($id <= 0) {
-                            $error_message = 'Gecersiz zaman cizelgesi ID.';
+                            $error_message = 'Geçersiz zaman çizelgesi ID.';
                         } else {
                             $stmt = $pdo->prepare("UPDATE timeline SET type = :type, title = :title, title_en = :title_en, institution = :institution, institution_en = :institution_en, date_range = :date_range, description = :description, description_en = :description_en, display_order = :display_order WHERE id = :id");
                             $stmt->execute([
@@ -83,6 +84,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 'display_order' => $display_order,
                                 'id' => $id
                             ]);
+                            sync_llms_files($pdo);
                             $success_message = 'Zaman çizelgesi öğesi başarıyla güncellendi.';
                         }
                     }
@@ -94,11 +96,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($action === 'delete') {
             $id = intval($_POST['id'] ?? 0);
             if ($id <= 0) {
-                $error_message = 'Gecersiz zaman cizelgesi ID.';
+                $error_message = 'Geçersiz zaman çizelgesi ID.';
             } else {
                 try {
                     $stmt = $pdo->prepare("DELETE FROM timeline WHERE id = :id");
                     $stmt->execute(['id' => $id]);
+                    sync_llms_files($pdo);
                     $success_message = 'Zaman çizelgesi öğesi başarıyla silindi.';
                 } catch (Throwable $e) {
                     error_log("Timeline delete error: " . $e->getMessage());
@@ -136,81 +139,15 @@ $timeline_items = $stmt->fetchAll();
 
 // Generate CSRF token
 $token = generate_csrf_token();
+
+$admin_page_title = 'Zaman Çizelgesi';
+$active_page = 'timeline';
+require __DIR__ . '/partials/header.php';
 ?>
-<!DOCTYPE html>
-<html lang="tr">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Yönetim Paneli | Zaman Çizelgesi</title>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../admin-style.css">
-</head>
-<body>
-    <header class="admin-header">
-        <div class="header-logo">
-            <h1>Portföy Admin</h1>
-        </div>
-        <div class="user-info">
-            <span>Hoş geldiniz, <strong><?php echo escape($_SESSION['admin_username']); ?></strong></span>
-            <a href="logout.php?csrf=<?php echo urlencode(generate_csrf_token()); ?>" class="btn btn-sm btn-danger">Çıkış Yap</a>
-        </div>
-    </header>
+<h2>Zaman Çizelgesi (Deneyim & Eğitim)</h2>
+<p class="main-subtitle">Sitenizde listelenecek eğitim ve iş deneyimlerini buradan düzenleyebilirsiniz.</p>
 
-    <div class="admin-container">
-        <aside class="admin-sidebar">
-            <nav class="admin-nav">
-                <a href="index.php" class="nav-item">
-                    <span class="icon">⚙️</span> Genel Ayarlar
-                </a>
-                <a href="skills.php" class="nav-item">
-                    <span class="icon">📊</span> Yetenekler
-                </a>
-                <a href="portfolio.php" class="nav-item">
-                    <span class="icon">💼</span> Portföy
-                </a>
-                <a href="blog.php" class="nav-item">
-                    <span class="icon">📝</span> Blog
-                </a>
-                <a href="comments.php" class="nav-item">
-                    <span class="icon">💬</span> Yorumlar
-                </a>
-                <a href="timeline.php" class="nav-item active">
-                    <span class="icon">⏳</span> Zaman Çizelgesi
-                </a>
-                <a href="certificates.php" class="nav-item">
-                    <span class="icon">🏆</span> Sertifikalar
-                </a>
-                <a href="references.php" class="nav-item">
-                    <span class="icon">🤝</span> Referanslar
-                </a>
-                <a href="messages.php" class="nav-item">
-                    <span class="icon">✉️</span> Gelen Kutusu
-                </a>
-                <div class="nav-divider"></div>
-                <a href="../index.php" target="_blank" class="nav-item">
-                    <span class="icon">🌐</span> Siteyi Görüntüle
-                </a>
-                <a href="../cv.php?lang=tr" target="_blank" class="nav-item" style="color: var(--brand-secondary);">
-                    <span class="icon">📄</span> CV İndir (TR)
-                </a>
-                <a href="../cv.php?lang=en" target="_blank" class="nav-item" style="color: var(--brand-secondary);">
-                    <span class="icon">📄</span> CV İndir (EN)
-                </a>
-            </nav>
-        </aside>
-
-        <main class="admin-main">
-            <h2>Zaman Çizelgesi (Deneyim & Eğitim)</h2>
-            <p class="main-subtitle">Sitenizde listelenecek eğitim ve iş deneyimlerini buradan düzenleyebilirsiniz.</p>
-
-            <?php if (!empty($success_message)): ?>
-                <div class="alert alert-success"><?php echo escape($success_message); ?></div>
-            <?php endif; ?>
-
-            <?php if (!empty($error_message)): ?>
-                <div class="alert alert-error"><?php echo escape($error_message); ?></div>
-            <?php endif; ?>
+<?php require __DIR__ . '/partials/alerts.php'; ?>
 
             <div class="grid grid-3-1">
                 <div class="card">
@@ -220,7 +157,7 @@ $token = generate_csrf_token();
                         <input type="hidden" name="action" value="<?php echo $edit_mode ? 'edit' : 'add'; ?>">
                         
                         <?php if ($edit_mode): ?>
-                            <input type="hidden" name="id" value="<?php echo $edit_id; ?>">
+                            <input type="hidden" name="id" value="<?php echo (int)$edit_id; ?>">
                         <?php endif; ?>
 
                         <div class="form-group">
@@ -265,7 +202,7 @@ $token = generate_csrf_token();
 
                         <div class="form-group">
                             <label for="display_order">Sıralama (Küçük sayı önce gösterilir)</label>
-                            <input type="number" id="display_order" name="display_order" value="<?php echo escape($edit_display_order); ?>" required>
+                            <input type="number" id="display_order" name="display_order" value="<?php echo (int)$edit_display_order; ?>" required>
                         </div>
 
                         <div class="flex gap-1">
@@ -300,12 +237,12 @@ $token = generate_csrf_token();
                                 <tbody>
                                     <?php foreach ($timeline_items as $item): ?>
                                         <tr>
-                                            <td><?php echo escape($item['display_order']); ?></td>
+                                            <td><?php echo (int)$item['display_order']; ?></td>
                                             <td>
                                                 <?php if ($item['type'] === 'edu'): ?>
-                                                    <span class="badge" style="background: var(--primary); color: white; padding: 3px 8px; border-radius: 4px; font-size: 0.8rem;">Eğitim</span>
+                                                    <span class="badge">Eğitim</span>
                                                 <?php else: ?>
-                                                    <span class="badge" style="background: var(--secondary); color: white; padding: 3px 8px; border-radius: 4px; font-size: 0.8rem;">Deneyim</span>
+                                                    <span class="badge badge-success">Deneyim</span>
                                                 <?php endif; ?>
                                             </td>
                                             <td>
@@ -315,13 +252,13 @@ $token = generate_csrf_token();
                                             <td><?php echo escape($item['date_range']); ?></td>
                                             <td>
                                                 <div class="action-buttons">
-                                                    <a href="timeline.php?edit=<?php echo $item['id']; ?>" class="btn btn-sm btn-primary" title="Düzenle">✏️</a>
+                                                    <a href="timeline.php?edit=<?php echo (int)$item['id']; ?>" class="btn btn-sm btn-primary-outline" title="Düzenle">Düzenle</a>
                                                     
                                                     <form action="timeline.php" method="POST" style="display: inline;" onsubmit="return confirm('Bu öğeyi silmek istediğinize emin misiniz?');">
                                                         <input type="hidden" name="csrf_token" value="<?php echo escape($token); ?>">
                                                         <input type="hidden" name="action" value="delete">
-                                                        <input type="hidden" name="id" value="<?php echo $item['id']; ?>">
-                                                        <button type="submit" class="btn btn-sm btn-danger" title="Sil">🗑️</button>
+                                                        <input type="hidden" name="id" value="<?php echo (int)$item['id']; ?>">
+                                                        <button type="submit" class="btn btn-sm btn-danger-outline" title="Sil">Sil</button>
                                                     </form>
                                                 </div>
                                             </td>
@@ -333,7 +270,4 @@ $token = generate_csrf_token();
                     <?php endif; ?>
                 </div>
             </div>
-        </main>
-    </div>
-</body>
-</html>
+<?php require __DIR__ . '/partials/footer.php'; ?>

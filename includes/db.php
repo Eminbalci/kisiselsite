@@ -163,6 +163,9 @@ try {
             message TEXT NOT NULL,
             is_read INTEGER DEFAULT 0,
             ip_address VARCHAR(45) DEFAULT NULL,
+            email_status VARCHAR(20) DEFAULT 'pending',
+            email_error TEXT DEFAULT NULL,
+            email_sent_at DATETIME DEFAULT NULL,
             date_sent DATETIME DEFAULT CURRENT_TIMESTAMP
         )");
 
@@ -226,7 +229,6 @@ try {
         $stmt = $pdo->query("SELECT COUNT(*) as count FROM users");
         if ((int)$stmt->fetchColumn() === 0) {
             $default_username = 'admin';
-            $default_password = bin2hex(random_bytes(6)) . '!A1'; // Generate secure initial password
             $hash = password_hash('AdminPassword123!', PASSWORD_DEFAULT);
             
             $insert_stmt = $pdo->prepare("INSERT INTO users (username, password_hash) VALUES (:username, :password)");
@@ -245,10 +247,10 @@ try {
             'about_text' => 'Hello! I am a passionate developer dedicated to building beautiful, responsive, and secure web applications.',
             'profile_image' => '',
             'site_favicon' => '',
-            'theme_color' => '#d97706',
-            'theme_secondary_color' => '#fbbf24',
-            'theme_color_light' => '#2563eb',
-            'theme_secondary_color_light' => '#60a5fa',
+            'theme_color' => '#E07A4F',
+            'theme_secondary_color' => '#EE8C62',
+            'theme_color_light' => '#C2572B',
+            'theme_secondary_color_light' => '#A34520',
             'github_link' => 'https://github.com',
             'linkedin_link' => 'https://linkedin.com',
             'twitter_link' => 'https://twitter.com',
@@ -303,12 +305,18 @@ try {
         error_log("Portfolio privacy policy column migration error: " . $e->getMessage());
     }
 
-    // Ensure messages table has ip_address column and index
+    // Ensure messages table has ip_address and email status columns + index
     try {
         if ($driver === 'mysql') {
             $col_check = $pdo->query("SHOW COLUMNS FROM messages LIKE 'ip_address'")->fetch();
             if (!$col_check) {
                 $pdo->exec("ALTER TABLE messages ADD COLUMN ip_address VARCHAR(45) DEFAULT NULL");
+            }
+            $email_status_check = $pdo->query("SHOW COLUMNS FROM messages LIKE 'email_status'")->fetch();
+            if (!$email_status_check) {
+                $pdo->exec("ALTER TABLE messages ADD COLUMN email_status VARCHAR(20) DEFAULT 'pending'");
+                $pdo->exec("ALTER TABLE messages ADD COLUMN email_error TEXT DEFAULT NULL");
+                $pdo->exec("ALTER TABLE messages ADD COLUMN email_sent_at DATETIME DEFAULT NULL");
             }
             $idx_check = $pdo->query("SHOW INDEX FROM messages WHERE Key_name = 'idx_messages_ip_date'")->fetch();
             if (!$idx_check) {
@@ -320,10 +328,80 @@ try {
             if (!in_array('ip_address', $existing_cols, true)) {
                 $pdo->exec("ALTER TABLE messages ADD COLUMN ip_address VARCHAR(45) DEFAULT NULL");
             }
+            if (!in_array('email_status', $existing_cols, true)) {
+                $pdo->exec("ALTER TABLE messages ADD COLUMN email_status VARCHAR(20) DEFAULT 'pending'");
+            }
+            if (!in_array('email_error', $existing_cols, true)) {
+                $pdo->exec("ALTER TABLE messages ADD COLUMN email_error TEXT DEFAULT NULL");
+            }
+            if (!in_array('email_sent_at', $existing_cols, true)) {
+                $pdo->exec("ALTER TABLE messages ADD COLUMN email_sent_at DATETIME DEFAULT NULL");
+            }
             $pdo->exec("CREATE INDEX IF NOT EXISTS idx_messages_ip_date ON messages(ip_address, date_sent)");
         }
     } catch (Throwable $e) {
-        error_log("Messages ip_address column migration error: " . $e->getMessage());
+        error_log("Messages column migration error: " . $e->getMessage());
+    }
+
+    // Ensure security_logs table exists
+    $pdo->exec("CREATE TABLE IF NOT EXISTS security_logs (
+        id $pk_auto,
+        event_type VARCHAR(60) NOT NULL,
+        severity VARCHAR(20) NOT NULL DEFAULT 'medium',
+        ip_address VARCHAR(45) NOT NULL,
+        request_uri TEXT DEFAULT NULL,
+        user_agent VARCHAR(255) DEFAULT NULL,
+        details TEXT DEFAULT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )");
+
+    // Ensure blocked_ips table exists
+    $pdo->exec("CREATE TABLE IF NOT EXISTS blocked_ips (
+        id $pk_auto,
+        ip_address VARCHAR(45) UNIQUE NOT NULL,
+        reason VARCHAR(255) DEFAULT NULL,
+        blocked_by VARCHAR(100) DEFAULT 'system',
+        expires_at DATETIME DEFAULT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )");
+
+    // Ensure mail_logs table exists
+    $pdo->exec("CREATE TABLE IF NOT EXISTS mail_logs (
+        id $pk_auto,
+        message_id INTEGER DEFAULT NULL,
+        mail_type VARCHAR(40) NOT NULL DEFAULT 'contact',
+        recipient VARCHAR(191) NOT NULL,
+        subject VARCHAR(255) NOT NULL,
+        status VARCHAR(20) NOT NULL,
+        error_message TEXT DEFAULT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )");
+
+    // One-time migration: upgrade legacy default amber/blue palette to balcioglutr palette
+    try {
+        $chk_mig = $pdo->prepare("SELECT setting_value FROM settings WHERE setting_key = 'theme_migrated_balcioglutr'");
+        $chk_mig->execute();
+        if (!$chk_mig->fetchColumn()) {
+            $old_to_new = [
+                'theme_color' => [['#d97706'], '#E07A4F'],
+                'theme_secondary_color' => [['#fbbf24'], '#EE8C62'],
+                'theme_color_light' => [['#2563eb'], '#C2572B'],
+                'theme_secondary_color_light' => [['#60a5fa'], '#A34520'],
+            ];
+            $sel_s = $pdo->prepare("SELECT setting_value FROM settings WHERE setting_key = :k");
+            $upd_s = $pdo->prepare("UPDATE settings SET setting_value = :v WHERE setting_key = :k");
+            foreach ($old_to_new as $k => [$old_vals, $new_val]) {
+                $sel_s->execute(['k' => $k]);
+                $cur = strtolower(trim((string)$sel_s->fetchColumn()));
+                if ($cur === '' || in_array($cur, $old_vals, true)) {
+                    $upd_s->execute(['k' => $k, 'v' => $new_val]);
+                }
+            }
+            $ins_m = $pdo->prepare("INSERT INTO settings (setting_key, setting_value) VALUES ('theme_migrated_balcioglutr', '1')");
+            $ins_m->execute();
+        }
+    } catch (Throwable $e) {
+        error_log("Theme migration error: " . $e->getMessage());
     }
 
 } catch (Throwable $e) {

@@ -1,7 +1,19 @@
 RewriteEngine On
 
+# Block dangerous HTTP methods
+RewriteCond %{REQUEST_METHOD} ^(TRACE|TRACK) [NC]
+RewriteRule .* - [F,L]
+
+# Block known vulnerability scanner user agents
+RewriteCond %{HTTP_USER_AGENT} (sqlmap|nikto|acunetix|masscan|zgrab|nessus|openvas|havij|dirbuster) [NC]
+RewriteRule .* - [F,L]
+
 # Route sitemap.xml request to sitemap.php
 RewriteRule ^sitemap\.xml$ sitemap.php [L]
+
+# Route llms.txt and llms-full.txt to dynamic generators
+RewriteRule ^llms\.txt$ llms.php [L]
+RewriteRule ^llms-full\.txt$ llms-full.php [L]
 
 # Route privacy.html request to dynamic privacy.php
 RewriteRule ^privacy\.html$ privacy.php [L,QSA]
@@ -45,21 +57,27 @@ RewriteRule ^blog/([^/]+)/?$ blog.php?slug=$1 [L,QSA]
 # Disable directory listing globally
 Options -Indexes
 
+# Prevent server signature exposure
+ServerSignature Off
+
 # Custom 404 Error Page
 ErrorDocument 404 /404.php
 
 # Security Headers
 <IfModule mod_headers.c>
-  Header set X-Content-Type-Options "nosniff"
-  Header set X-Frame-Options "SAMEORIGIN"
-  Header set Referrer-Policy "strict-origin-when-cross-origin"
-  Header set X-XSS-Protection "1; mode=block"
-  Header set Permissions-Policy "geolocation=(), microphone=(), camera=()"
-  Header set X-Permitted-Cross-Domain-Policies "none"
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set X-XSS-Protection "1; mode=block"
+  Header always set Permissions-Policy "geolocation=(), microphone=(), camera=()"
+  Header always set X-Permitted-Cross-Domain-Policies "none"
+  Header always set Cross-Origin-Opener-Policy "same-origin"
+  Header always unset X-Powered-By
+  Header unset Server
 </IfModule>
 
-# Block access to hidden and sensitive files
-<FilesMatch "(^\.|\.(bak|config|sql|ini|log|sh|inc|swp|dist|env|db|sqlite|sqlite3|lock|git|yml|yaml)|~)$">
+# Block access to hidden and sensitive files (allow .well-known)
+<FilesMatch "(^\.(?!well-known)|(\.(bak|config|sql|ini|log|sh|inc|swp|dist|env|db|sqlite|sqlite3|lock|git|yml|yaml|app_key)|~)$)">
   <IfModule mod_authz_core.c>
     Require all denied
   </IfModule>
@@ -69,6 +87,13 @@ ErrorDocument 404 /404.php
   </IfModule>
 </FilesMatch>
 
+# Explicitly deny direct access to internal folders
+RewriteRule ^(includes|data|docs)/ - [F,L]
+
+# Block common exploit query strings
+RewriteCond %{QUERY_STRING} (union\s+(all\s+)?select|information_schema|base64_encode|concat\(|sleep\(|benchmark\(|<script|javascript:) [NC]
+RewriteRule .* - [F,L]
+
 # PHP configurations for Apache mod_php environments
 <IfModule mod_php7.c>
   php_value upload_max_filesize 2048M
@@ -76,6 +101,7 @@ ErrorDocument 404 /404.php
   php_value memory_limit 2560M
   php_value max_execution_time 7200
   php_value max_input_time 7200
+  php_flag expose_php off
 </IfModule>
 <IfModule mod_php.c>
   php_value upload_max_filesize 2048M
@@ -83,6 +109,7 @@ ErrorDocument 404 /404.php
   php_value memory_limit 2560M
   php_value max_execution_time 7200
   php_value max_input_time 7200
+  php_flag expose_php off
 </IfModule>
 <IfModule mod_php8.c>
   php_value upload_max_filesize 2048M
@@ -90,4 +117,5 @@ ErrorDocument 404 /404.php
   php_value memory_limit 2560M
   php_value max_execution_time 7200
   php_value max_input_time 7200
+  php_flag expose_php off
 </IfModule>

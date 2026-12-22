@@ -1,0 +1,13 @@
+/* TEAM */
+Name: Muhammet Emin Balcioglu
+Role: Developer & Designer
+Site: https://muhammeteminbalcioglu.com
+Contact: iletisim@muhammeteminbalcioglu.com
+GitHub: https://github.com/Eminbalci
+LinkedIn: https://www.linkedin.com/in/1eminbalci
+
+/* SITE */
+Languages: Turkish, English
+Standards: HTML5, CSS3, ES6+, Schema.org, RFC 9116, llms.txt
+Backend: PHP 8+, PDO (SQLite / MySQL)
+Last update: 2026-12-22

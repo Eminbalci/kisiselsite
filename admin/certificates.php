@@ -1,7 +1,7 @@
 <?php
-require_once '../includes/db.php';
-require_once '../includes/auth.php';
-require_once '../includes/functions.php';
+require_once __DIR__ . '/../includes/db.php';
+require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/functions.php';
 
 // Force login
 require_login();
@@ -23,7 +23,7 @@ $edit_image_path = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Check for upload max size issue
-    if (empty($_POST) && empty($_FILES) && $_SERVER['CONTENT_LENGTH'] > 0) {
+    if (empty($_POST) && empty($_FILES) && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
         $max_size = ini_get('post_max_size');
         $error_message = "Yüklemeye çalıştığınız dosya sunucu limitlerini aşıyor (Maksimum limit: {$max_size}).";
     } else {
@@ -34,12 +34,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error_message = 'Güvenlik doğrulaması başarısız (CSRF).';
         } else {
             if ($action === 'add' || $action === 'edit') {
-                $title = trim($_POST['title']);
-                $title_en = trim($_POST['title_en'] ?? '');
+                $title = trim((string)($_POST['title'] ?? ''));
+                $title_en = trim((string)($_POST['title_en'] ?? ''));
                 if (empty($title_en) && !empty($title)) $title_en = auto_translate($title, 'tr', 'en');
-                $issuer = trim($_POST['issuer']);
-                $date_issued = trim($_POST['date_issued']);
-                $link = sanitize_url(trim($_POST['link'] ?? ''));
+                $issuer = trim((string)($_POST['issuer'] ?? ''));
+                $date_issued = trim((string)($_POST['date_issued'] ?? ''));
+                $link = sanitize_url(trim((string)($_POST['link'] ?? '')));
                 
                 if (empty($title) || empty($issuer)) {
                     $error_message = 'Sertifika adı ve veren kurum zorunludur.';
@@ -60,34 +60,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 'image_path' => $image_path,
                                 'link' => $link
                             ]);
+                            sync_llms_files($pdo);
                             $success_message = 'Sertifika başarıyla eklendi.';
                         } else {
-                            $id = intval($_POST['id']);
-                            
-                            $stmt = $pdo->prepare("SELECT image_path FROM certificates WHERE id = :id");
-                            $stmt->execute(['id' => $id]);
-                            $cert = $stmt->fetch();
-                            $image_path = $cert ? $cert['image_path'] : '';
-                            
-                            if (isset($_FILES['image']) && $_FILES['image']['error'] !== UPLOAD_ERR_NO_FILE) {
-                                $new_image = handle_image_upload($_FILES['image']);
-                                if (!empty($image_path)) {
-                                    safe_delete_upload($image_path);
+                            $id = intval($_POST['id'] ?? 0);
+                            if ($id <= 0) {
+                                $error_message = 'Geçersiz sertifika ID.';
+                            } else {
+                                $stmt = $pdo->prepare("SELECT image_path FROM certificates WHERE id = :id");
+                                $stmt->execute(['id' => $id]);
+                                $cert = $stmt->fetch(PDO::FETCH_ASSOC);
+
+                                if (!$cert) {
+                                    $error_message = 'Güncellenecek sertifika bulunamadı.';
+                                } else {
+                                    $image_path = (string)($cert['image_path'] ?? '');
+                                    
+                                    if (isset($_FILES['image']) && $_FILES['image']['error'] !== UPLOAD_ERR_NO_FILE) {
+                                        $new_image = handle_image_upload($_FILES['image']);
+                                        if (!empty($image_path)) {
+                                            safe_delete_upload($image_path);
+                                        }
+                                        $image_path = $new_image;
+                                    }
+                                    
+                                    $stmt = $pdo->prepare("UPDATE certificates SET title = :title, title_en = :title_en, issuer = :issuer, date_issued = :date_issued, image_path = :image_path, link = :link WHERE id = :id");
+                                    $stmt->execute([
+                                        'title' => $title,
+                                        'title_en' => $title_en,
+                                        'issuer' => $issuer,
+                                        'date_issued' => $date_issued,
+                                        'image_path' => $image_path,
+                                        'link' => $link,
+                                        'id' => $id
+                                    ]);
+                                    sync_llms_files($pdo);
+                                    $success_message = 'Sertifika başarıyla güncellendi.';
                                 }
-                                $image_path = $new_image;
                             }
-                            
-                            $stmt = $pdo->prepare("UPDATE certificates SET title = :title, title_en = :title_en, issuer = :issuer, date_issued = :date_issued, image_path = :image_path, link = :link WHERE id = :id");
-                            $stmt->execute([
-                                'title' => $title,
-                                'title_en' => $title_en,
-                                'issuer' => $issuer,
-                                'date_issued' => $date_issued,
-                                'image_path' => $image_path,
-                                'link' => $link,
-                                'id' => $id
-                            ]);
-                            $success_message = 'Sertifika başarıyla güncellendi.';
                         }
                     } catch (Throwable $e) {
                         error_log("Certificate update error: " . $e->getMessage());
@@ -97,7 +107,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } elseif ($action === 'delete') {
                 $id = intval($_POST['id'] ?? 0);
                 if ($id <= 0) {
-                    $error_message = 'Gecersiz sertifika ID.';
+                    $error_message = 'Geçersiz sertifika ID.';
                 } else {
                     try {
                         $stmt = $pdo->prepare("SELECT image_path FROM certificates WHERE id = :id");
@@ -111,13 +121,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             if (!empty($cert['image_path'])) {
                                 safe_delete_upload((string)$cert['image_path']);
                             }
-                            $success_message = 'Sertifika basariyla silindi.';
+                            sync_llms_files($pdo);
+                            $success_message = 'Sertifika başarıyla silindi.';
                         } else {
-                            $error_message = 'Silinecek sertifika bulunamadi.';
+                            $error_message = 'Silinecek sertifika bulunamadı.';
                         }
                     } catch (Throwable $e) {
                         error_log("Certificate delete error: " . $e->getMessage());
-                        $error_message = 'Sertifika silinirken bir hata olustu.';
+                        $error_message = 'Sertifika silinirken bir hata oluştu.';
                     }
                 }
             }
@@ -149,81 +160,15 @@ $certificates = $stmt->fetchAll();
 
 // Generate CSRF token
 $token = generate_csrf_token();
+
+$admin_page_title = 'Sertifikalar Yönetimi';
+$active_page = 'certificates';
+require __DIR__ . '/partials/header.php';
 ?>
-<!DOCTYPE html>
-<html lang="tr">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Yönetim Paneli | Sertifikalar</title>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../admin-style.css">
-</head>
-<body>
-    <header class="admin-header">
-        <div class="header-logo">
-            <h1>Portföy Admin</h1>
-        </div>
-        <div class="user-info">
-            <span>Hoş geldiniz, <strong><?php echo escape($_SESSION['admin_username']); ?></strong></span>
-            <a href="logout.php?csrf=<?php echo urlencode(generate_csrf_token()); ?>" class="btn btn-sm btn-danger">Çıkış Yap</a>
-        </div>
-    </header>
+<h2>Sertifikalar Yönetimi</h2>
+<p class="main-subtitle">Sitenizde sergilenecek sertifikalarınızı buradan yönetebilirsiniz.</p>
 
-    <div class="admin-container">
-        <aside class="admin-sidebar">
-            <nav class="admin-nav">
-                <a href="index.php" class="nav-item">
-                    <span class="icon">⚙️</span> Genel Ayarlar
-                </a>
-                <a href="skills.php" class="nav-item">
-                    <span class="icon">📊</span> Yetenekler
-                </a>
-                <a href="portfolio.php" class="nav-item">
-                    <span class="icon">💼</span> Portföy
-                </a>
-                <a href="blog.php" class="nav-item">
-                    <span class="icon">📝</span> Blog
-                </a>
-                <a href="comments.php" class="nav-item">
-                    <span class="icon">💬</span> Yorumlar
-                </a>
-                <a href="timeline.php" class="nav-item">
-                    <span class="icon">⏳</span> Zaman Çizelgesi
-                </a>
-                <a href="certificates.php" class="nav-item active">
-                    <span class="icon">🏆</span> Sertifikalar
-                </a>
-                <a href="references.php" class="nav-item">
-                    <span class="icon">🤝</span> Referanslar
-                </a>
-                <a href="messages.php" class="nav-item">
-                    <span class="icon">✉️</span> Gelen Kutusu
-                </a>
-                <div class="nav-divider"></div>
-                <a href="../index.php" target="_blank" class="nav-item">
-                    <span class="icon">🌐</span> Siteyi Görüntüle
-                </a>
-                <a href="../cv.php?lang=tr" target="_blank" class="nav-item" style="color: var(--brand-secondary);">
-                    <span class="icon">📄</span> CV İndir (TR)
-                </a>
-                <a href="../cv.php?lang=en" target="_blank" class="nav-item" style="color: var(--brand-secondary);">
-                    <span class="icon">📄</span> CV İndir (EN)
-                </a>
-            </nav>
-        </aside>
-
-        <main class="admin-main">
-            <h2>Sertifikalar Yönetimi</h2>
-            <p class="main-subtitle">Sitenizde sergilenecek sertifikalarınızı buradan yönetebilirsiniz.</p>
-
-            <?php if (!empty($success_message)): ?>
-                <div class="alert alert-success"><?php echo escape($success_message); ?></div>
-            <?php endif; ?>
-
-            <?php if (!empty($error_message)): ?>
-                <div class="alert alert-error"><?php echo escape($error_message); ?></div>
-            <?php endif; ?>
+<?php require __DIR__ . '/partials/alerts.php'; ?>
 
             <div class="grid grid-3-1">
                 <div class="card">
@@ -233,7 +178,7 @@ $token = generate_csrf_token();
                         <input type="hidden" name="action" value="<?php echo $edit_mode ? 'edit' : 'add'; ?>">
                         
                         <?php if ($edit_mode): ?>
-                            <input type="hidden" name="id" value="<?php echo $edit_id; ?>">
+                            <input type="hidden" name="id" value="<?php echo (int)$edit_id; ?>">
                         <?php endif; ?>
 
                         <div class="form-group">
@@ -315,13 +260,13 @@ $token = generate_csrf_token();
                                             <td><?php echo escape($cert['date_issued']); ?></td>
                                             <td>
                                                 <div class="action-buttons">
-                                                    <a href="certificates.php?edit=<?php echo $cert['id']; ?>" class="btn btn-sm btn-primary" title="Düzenle">✏️</a>
+                                                    <a href="certificates.php?edit=<?php echo (int)$cert['id']; ?>" class="btn btn-sm btn-primary-outline" title="Düzenle">Düzenle</a>
                                                     
                                                     <form action="certificates.php" method="POST" style="display: inline;" onsubmit="return confirm('Bu sertifikayı silmek istediğinize emin misiniz?');">
                                                         <input type="hidden" name="csrf_token" value="<?php echo escape($token); ?>">
                                                         <input type="hidden" name="action" value="delete">
-                                                        <input type="hidden" name="id" value="<?php echo $cert['id']; ?>">
-                                                        <button type="submit" class="btn btn-sm btn-danger" title="Sil">🗑️</button>
+                                                        <input type="hidden" name="id" value="<?php echo (int)$cert['id']; ?>">
+                                                        <button type="submit" class="btn btn-sm btn-danger-outline" title="Sil">Sil</button>
                                                     </form>
                                                 </div>
                                             </td>
@@ -333,7 +278,4 @@ $token = generate_csrf_token();
                     <?php endif; ?>
                 </div>
             </div>
-        </main>
-    </div>
-</body>
-</html>
+<?php require __DIR__ . '/partials/footer.php'; ?>

@@ -1,147 +1,70 @@
 <?php
+declare(strict_types=1);
+
 http_response_code(404);
 require_once 'includes/db.php';
 require_once 'includes/functions.php';
 
-// Fetch settings
 $settings = get_settings($pdo);
 $lang = get_lang();
-
-// Dynamic Site URL
 $site_url = get_site_url();
+
+$dark_primary = sanitize_hex_color($settings['theme_color'] ?? '#E07A4F', '#E07A4F');
+$dark_secondary = sanitize_hex_color($settings['theme_secondary_color'] ?? '#EE8C62', '#EE8C62');
+$light_primary = sanitize_hex_color($settings['theme_color_light'] ?? '#C2572B', '#C2572B');
+$light_secondary = sanitize_hex_color($settings['theme_secondary_color_light'] ?? '#A34520', '#A34520');
+$admin_name = (string)($settings['admin_name'] ?? 'Portfolio');
+$logo_text = (string)($settings['logo_text'] ?? '');
+$monogram = mb_strtoupper(mb_substr(trim($admin_name), 0, 1)) ?: 'P';
 ?>
 <!DOCTYPE html>
-<html lang="<?php echo $lang; ?>">
+<html lang="<?php echo escape($lang); ?>">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>404 - <?php echo __('Sayfa Bulunamadı', 'Page Not Found'); ?> | <?php echo escape($settings['admin_name']); ?></title>
-    
-    <!-- Favicon -->
-    <?php if (!empty($settings['site_favicon']) && file_exists('uploads/' . $settings['site_favicon'])): ?>
-        <link rel="icon" type="<?php 
-            $fav_ext = pathinfo($settings['site_favicon'], PATHINFO_EXTENSION);
-            if ($fav_ext === 'svg') echo 'image/svg+xml';
-            elseif ($fav_ext === 'ico') echo 'image/x-icon';
-            else echo 'image/' . $fav_ext;
-        ?>" href="<?php echo escape($site_url); ?>/uploads/<?php echo escape($settings['site_favicon']); ?>">
-    <?php endif; ?>
-
-    <!-- Premium Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    
-    <!-- CSS File -->
-    <link rel="stylesheet" href="<?php echo escape($site_url); ?>/style.css">
-    
-    <!-- Dynamic Theme Colors -->
+    <title>404 - <?php echo __('Sayfa Bulunamadı', 'Page Not Found'); ?> | <?php echo escape($admin_name); ?></title>
+    <link rel="stylesheet" href="<?php echo escape($site_url); ?>/style.css?v=<?php echo (int)@filemtime(__DIR__ . '/style.css'); ?>">
     <style>
     :root {
-        --primary: <?php echo escape(sanitize_hex_color($settings['theme_color'] ?? '#d97706', '#d97706')); ?>;
-        --primary-glow: <?php echo hex2rgba(sanitize_hex_color($settings['theme_color'] ?? '#d97706', '#d97706'), 0.35); ?>;
-        --secondary: <?php echo escape(sanitize_hex_color($settings['theme_secondary_color'] ?? '#fbbf24', '#fbbf24')); ?>;
-        --secondary-glow: <?php echo hex2rgba(sanitize_hex_color($settings['theme_secondary_color'] ?? '#fbbf24', '#fbbf24'), 0.35); ?>;
+        --primary: <?php echo escape($dark_primary); ?>;
+        --primary-glow: <?php echo hex2rgba($dark_primary, 0.24); ?>;
+        --secondary: <?php echo escape($dark_secondary); ?>;
+        --secondary-glow: <?php echo hex2rgba($dark_secondary, 0.18); ?>;
     }
     html.light-theme, body.light-theme {
-        --primary: <?php echo escape(sanitize_hex_color($settings['theme_color_light'] ?? '#2563eb', '#2563eb')); ?>;
-        --primary-glow: <?php echo hex2rgba(sanitize_hex_color($settings['theme_color_light'] ?? '#2563eb', '#2563eb'), 0.35); ?>;
-        --secondary: <?php echo escape(sanitize_hex_color($settings['theme_secondary_color_light'] ?? '#60a5fa', '#60a5fa')); ?>;
-        --secondary-glow: <?php echo hex2rgba(sanitize_hex_color($settings['theme_secondary_color_light'] ?? '#60a5fa', '#60a5fa'), 0.35); ?>;
+        --primary: <?php echo escape($light_primary); ?>;
+        --primary-glow: <?php echo hex2rgba($light_primary, 0.16); ?>;
+        --secondary: <?php echo escape($light_secondary); ?>;
+        --secondary-glow: <?php echo hex2rgba($light_secondary, 0.14); ?>;
     }
-    
     .error-container {
         min-height: 100vh;
         display: flex;
         align-items: center;
         justify-content: center;
-        padding: 40px 20px;
-        position: relative;
-        z-index: 2;
+        padding: 96px 20px 40px;
     }
-    
     .error-card {
         background: var(--bg-card);
         border: 1px solid var(--border-glass);
         border-radius: var(--radius-xl);
-        padding: 60px 40px;
-        max-width: 600px;
+        padding: 48px 36px;
+        max-width: 520px;
         width: 100%;
         text-align: center;
-        backdrop-filter: blur(12px);
-        -webkit-backdrop-filter: blur(12px);
-        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3);
-        animation: cardAppear 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+        box-shadow: var(--shadow-card);
     }
-    
-    @keyframes cardAppear {
-        from {
-            opacity: 0;
-            transform: translateY(30px) scale(0.95);
-        }
-        to {
-            opacity: 1;
-            transform: translateY(0) scale(1);
-        }
-    }
-    
     .error-code {
-        font-size: 8rem;
-        font-weight: 900;
+        font-family: var(--font-mono);
+        font-size: 5.5rem;
+        font-weight: 800;
         line-height: 1;
-        margin-bottom: 20px;
+        margin-bottom: 14px;
         background: linear-gradient(135deg, var(--primary), var(--secondary));
         -webkit-background-clip: text;
         -webkit-text-fill-color: transparent;
-        letter-spacing: -2px;
-        animation: pulseCode 3s ease-in-out infinite alternate;
-    }
-    
-    @keyframes pulseCode {
-        0% {
-            filter: drop-shadow(0 0 5px rgba(217, 119, 6, 0.2));
-        }
-        100% {
-            filter: drop-shadow(0 0 25px rgba(217, 119, 6, 0.6));
-        }
-    }
-    
-    .error-title {
-        font-size: 2rem;
-        font-weight: 700;
-        margin-bottom: 15px;
-        color: var(--text-color);
-    }
-    
-    .error-description {
-        font-size: 1.1rem;
-        color: var(--text-secondary);
-        line-height: 1.6;
-        margin-bottom: 35px;
-    }
-    
-    .btn-home {
-        background: linear-gradient(135deg, var(--primary), var(--secondary));
-        color: white;
-        padding: 14px 35px;
-        border-radius: var(--radius-lg);
-        font-weight: 600;
-        text-decoration: none;
-        display: inline-flex;
-        align-items: center;
-        gap: 10px;
-        box-shadow: 0 4px 15px var(--primary-glow);
-        transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-    }
-    
-    .btn-home:hover {
-        transform: translateY(-3px);
-        box-shadow: 0 8px 25px var(--primary-glow);
-        filter: brightness(1.1);
     }
     </style>
-    
-    <!-- Instant Theme Loader to prevent flash -->
     <script>
         if (localStorage.getItem('theme') === 'light') {
             document.documentElement.classList.add('light-theme');
@@ -150,61 +73,47 @@ $site_url = get_site_url();
 </head>
 <body>
     <script>
-        // Check theme immediately on body parse to prevent flash
         if (localStorage.getItem('theme') === 'light') {
             document.body.classList.add('light-theme');
         }
     </script>
 
-    <!-- Background Glow Blobs -->
-    <div class="bg-gradients">
-        <div class="gradient-blob blob-1" style="top: 10%; left: 10%; width: 500px; height: 500px;"></div>
-        <div class="gradient-blob blob-2" style="bottom: 10%; right: 10%; width: 500px; height: 500px;"></div>
-    </div>
+    <div class="bg-gradients" aria-hidden="true"></div>
 
-    <!-- Navigation Header -->
     <nav class="navbar" id="main-nav">
         <div class="nav-container">
-            <?php if (!empty($settings['logo_text'])): ?>
             <a href="<?php echo escape($site_url); ?>/" class="logo">
-                <span><?php echo escape($settings['logo_text']); ?></span>
+                <span class="logo-mark"><?php echo escape($monogram); ?></span>
+                <?php if ($logo_text !== ''): ?>
+                    <span><?php echo escape($logo_text); ?></span>
+                <?php endif; ?>
             </a>
-            <?php else: ?>
-            <div style="width: 50px;"></div>
-            <?php endif; ?>
-            <div class="nav-actions" style="display: flex; align-items: center; gap: 20px;">
-                <div class="lang-switcher" style="display: flex; gap: 5px; align-items: center;">
-                    <a href="?lang=tr" style="color: <?php echo $lang === 'tr' ? 'var(--primary)' : 'var(--text-color)'; ?>; font-weight: <?php echo $lang === 'tr' ? 'bold' : 'normal'; ?>; text-decoration: none;">TR</a>
-                    <span style="color: var(--border-glass);">|</span>
-                    <a href="?lang=en" style="color: <?php echo $lang === 'en' ? 'var(--primary)' : 'var(--text-color)'; ?>; font-weight: <?php echo $lang === 'en' ? 'bold' : 'normal'; ?>; text-decoration: none;">EN</a>
+            <div class="nav-controls">
+                <div class="lang-switcher">
+                    <a href="?lang=tr" class="<?php echo $lang === 'tr' ? 'active' : ''; ?>">TR</a>
+                    <a href="?lang=en" class="<?php echo $lang === 'en' ? 'active' : ''; ?>">EN</a>
                 </div>
                 <button id="theme-toggle" class="theme-toggle-btn" aria-label="Tema Değiştir">
-                    <span class="theme-toggle-icon">🌙</span>
+                    <span class="theme-toggle-icon"></span>
                 </button>
             </div>
         </div>
     </nav>
 
-    <!-- Main 404 Wrapper -->
-    <div class="error-container">
+    <main class="error-container">
         <div class="error-card">
             <div class="error-code">404</div>
-            <h1 class="error-title"><?php echo __('Sayfa Bulunamadı', 'Page Not Found'); ?></h1>
-            <p class="error-description">
-                <?php echo __('Aradığınız sayfa silinmiş, taşınmış veya geçici olarak kullanım dışı olabilir.', 'The page you are looking for might have been removed, had its name changed or is temporarily unavailable.'); ?>
+            <h1 style="font-size:1.5rem;font-weight:700;margin-bottom:10px;color:var(--text-primary);"><?php echo __('Sayfa Bulunamadı', 'Page Not Found'); ?></h1>
+            <p style="font-size:0.95rem;color:var(--text-muted);margin-bottom:28px;">
+                <?php echo __('Aradığınız sayfa silinmiş, taşınmış veya geçici olarak kullanım dışı olabilir.', 'The page you are looking for might have been removed, had its name changed, or is temporarily unavailable.'); ?>
             </p>
-            <a href="<?php echo escape($site_url); ?>/?lang=<?php echo $lang; ?>" class="btn-home">
-                🏠 <?php echo __('Ana Sayfaya Dön', 'Return to Home'); ?>
+            <a href="<?php echo escape($site_url); ?>/?lang=<?php echo escape($lang); ?>" class="btn btn-primary">
+                <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+                <span><?php echo __('Ana Sayfaya Dön', 'Return Home'); ?></span>
             </a>
-            <div style="margin-top: 24px; font-size: 0.9rem;">
-                <a href="<?php echo escape($site_url); ?>/privacy.html" style="color: var(--text-muted); text-decoration: underline; text-underline-offset: 3px;">
-                    <?php echo __('Gizlilik Politikası', 'Privacy Policy'); ?>
-                </a>
-            </div>
         </div>
-    </div>
+    </main>
 
-    <!-- Script File -->
-    <script src="<?php echo escape($site_url); ?>/app.js"></script>
+    <script src="<?php echo escape($site_url); ?>/app.js?v=<?php echo (int)@filemtime(__DIR__ . '/app.js'); ?>"></script>
 </body>
 </html>

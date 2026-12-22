@@ -1,7 +1,7 @@
 <?php
-require_once '../includes/db.php';
-require_once '../includes/auth.php';
-require_once '../includes/functions.php';
+require_once __DIR__ . '/../includes/db.php';
+require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/functions.php';
 
 // Force login
 require_login();
@@ -116,91 +116,15 @@ if (isset($_GET['edit'])) {
 // Get all items
 $stmt = $pdo->query("SELECT * FROM `references` ORDER BY display_order ASC, id DESC");
 $references = $stmt->fetchAll();
+
+$admin_page_title = 'Referanslar Yönetimi';
+$active_page = 'references';
+require __DIR__ . '/partials/header.php';
 ?>
-<!DOCTYPE html>
-<html lang="tr">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Referanslar Yönetimi - Admin Paneli</title>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../admin-style.css">
-    <!-- Favicon -->
-    <?php if (!empty($settings['site_favicon']) && file_exists('../uploads/' . $settings['site_favicon'])): ?>
-        <link rel="icon" type="<?php 
-            $fav_ext = pathinfo($settings['site_favicon'], PATHINFO_EXTENSION);
-            if ($fav_ext === 'svg') echo 'image/svg+xml';
-            elseif ($fav_ext === 'ico') echo 'image/x-icon';
-            else echo 'image/' . $fav_ext;
-        ?>" href="../uploads/<?php echo escape($settings['site_favicon']); ?>">
-    <?php endif; ?>
-</head>
-<body>
-    <header class="admin-header">
-        <div class="header-logo">
-            <h1>Portföy Admin</h1>
-        </div>
-        <div class="user-info">
-            <span>Hoş geldiniz, <strong><?php echo escape($_SESSION['admin_username'] ?? 'Admin'); ?></strong></span>
-            <a href="logout.php?csrf=<?php echo urlencode(generate_csrf_token()); ?>" class="btn btn-sm btn-danger">Çıkış Yap</a>
-        </div>
-    </header>
+<h2>Referanslar (Sadece CV'de görünür)</h2>
+<p class="main-subtitle">Buraya ekleyeceğiniz referanslar sitenin ana sayfasında görüntülenmez, sadece CV (PDF/Yazdırılabilir) sayfasında çıkar.</p>
 
-    <div class="admin-container">
-        <!-- Sidebar Navigation -->
-        <aside class="admin-sidebar">
-            <nav class="admin-nav">
-                <a href="index.php" class="nav-item">
-                    <span class="icon">⚙️</span> Genel Ayarlar
-                </a>
-                <a href="skills.php" class="nav-item">
-                    <span class="icon">📊</span> Yetenekler
-                </a>
-                <a href="portfolio.php" class="nav-item">
-                    <span class="icon">💼</span> Portföy
-                </a>
-                <a href="blog.php" class="nav-item">
-                    <span class="icon">📝</span> Blog
-                </a>
-                <a href="comments.php" class="nav-item">
-                    <span class="icon">💬</span> Yorumlar
-                </a>
-                <a href="timeline.php" class="nav-item">
-                    <span class="icon">⏳</span> Zaman Çizelgesi
-                </a>
-                <a href="certificates.php" class="nav-item">
-                    <span class="icon">🏆</span> Sertifikalar
-                </a>
-                <a href="references.php" class="nav-item active">
-                    <span class="icon">🤝</span> Referanslar
-                </a>
-                <a href="messages.php" class="nav-item">
-                    <span class="icon">✉️</span> Gelen Kutusu
-                </a>
-                <div class="nav-divider"></div>
-                <a href="../index.php" target="_blank" class="nav-item">
-                    <span class="icon">🌐</span> Siteyi Görüntüle
-                </a>
-                <a href="../cv.php?lang=tr" target="_blank" class="nav-item" style="color: var(--brand-secondary);">
-                    <span class="icon">📄</span> CV İndir (TR)
-                </a>
-                <a href="../cv.php?lang=en" target="_blank" class="nav-item" style="color: var(--brand-secondary);">
-                    <span class="icon">📄</span> CV İndir (EN)
-                </a>
-            </nav>
-        </aside>
-
-        <main class="admin-main">
-            <h2>Referanslar (Sadece CV'de görünür)</h2>
-            <p class="main-subtitle">Buraya ekleyeceğiniz referanslar sitenin ana sayfasında görüntülenmez, sadece CV (PDF/Yazdırılabilir) sayfasında çıkar.</p>
-
-            <?php if (!empty($success_message)): ?>
-                <div class="alert alert-success"><?php echo escape($success_message); ?></div>
-            <?php endif; ?>
-
-            <?php if (!empty($error_message)): ?>
-                <div class="alert alert-error"><?php echo escape($error_message); ?></div>
-            <?php endif; ?>
+<?php require __DIR__ . '/partials/alerts.php'; ?>
 
             <div class="grid grid-3-1">
                 <div class="card">
@@ -210,7 +134,7 @@ $references = $stmt->fetchAll();
                         <input type="hidden" name="action" value="<?php echo $edit_mode ? 'edit' : 'add'; ?>">
                         
                         <?php if ($edit_mode): ?>
-                            <input type="hidden" name="id" value="<?php echo $edit_id; ?>">
+                            <input type="hidden" name="id" value="<?php echo (int)$edit_id; ?>">
                         <?php endif; ?>
 
                         <div class="form-group">
@@ -240,13 +164,13 @@ $references = $stmt->fetchAll();
                         
                         <div class="form-group">
                             <label for="display_order">Sıralama</label>
-                            <input type="number" id="display_order" name="display_order" value="<?php echo escape($edit_display_order); ?>">
+                            <input type="number" id="display_order" name="display_order" value="<?php echo (int)$edit_display_order; ?>">
                         </div>
 
                         <div class="form-actions">
                             <button type="submit" class="btn btn-primary"><?php echo $edit_mode ? 'Güncelle' : 'Ekle'; ?></button>
                             <?php if ($edit_mode): ?>
-                                <a href="references.php" class="btn btn-outline">İptal</a>
+                                <a href="references.php" class="btn btn-secondary">İptal</a>
                             <?php endif; ?>
                         </div>
                     </form>
@@ -269,7 +193,7 @@ $references = $stmt->fetchAll();
                                 <tbody>
                                     <?php foreach ($references as $ref): ?>
                                         <tr>
-                                            <td><?php echo escape($ref['display_order']); ?></td>
+                                            <td><?php echo (int)$ref['display_order']; ?></td>
                                             <td><strong><?php echo escape($ref['name']); ?></strong></td>
                                             <td>
                                                 <?php echo escape($ref['title']); ?>
@@ -278,13 +202,13 @@ $references = $stmt->fetchAll();
                                             <td><?php echo escape($ref['contact_info']); ?></td>
                                             <td>
                                                 <div class="action-buttons">
-                                                    <a href="references.php?edit=<?php echo $ref['id']; ?>" class="btn btn-sm btn-outline">Düzenle</a>
+                                                    <a href="references.php?edit=<?php echo (int)$ref['id']; ?>" class="btn btn-sm btn-primary-outline">Düzenle</a>
                                                     
                                                     <form action="references.php" method="POST" style="display:inline;" onsubmit="return confirm('Bu referansı silmek istediğinize emin misiniz?');">
                                                         <input type="hidden" name="csrf_token" value="<?php echo escape($token); ?>">
                                                         <input type="hidden" name="action" value="delete">
-                                                        <input type="hidden" name="id" value="<?php echo $ref['id']; ?>">
-                                                        <button type="submit" class="btn btn-sm btn-danger">Sil</button>
+                                                        <input type="hidden" name="id" value="<?php echo (int)$ref['id']; ?>">
+                                                        <button type="submit" class="btn btn-sm btn-danger-outline">Sil</button>
                                                     </form>
                                                 </div>
                                             </td>
@@ -298,7 +222,4 @@ $references = $stmt->fetchAll();
                     <?php endif; ?>
                 </div>
             </div>
-        </main>
-    </div>
-</body>
-</html>
+<?php require __DIR__ . '/partials/footer.php'; ?>

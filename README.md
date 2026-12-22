@@ -1,145 +1,73 @@
 # PHP & SQLite Personal Portfolio
 
-Modern, dinamik ve yonetim paneline sahip, coklu dil (TR/EN) ve aydinlik/karanlik tema destekli, guvenligi sertlestirilmis kisisel portfoy web sitesi.
+Modern, guvenligi sertlestirilmis, coklu dil (TR/EN), aydinlik/karanlik tema destekli ve `balcioglutr` renk paletini (`#F8F7F4` / `#FFFFFF` / `#C2572B` ve `#0E0E0D` / `#171715` / `#E07A4F`) kullanan kisisel portfoy web sitesi.
 
 ---
 
 ## One Cikan Ozellikler
 
-- **Modern Tasarim:** Glassmorphism etkileri, yumusak gecisli animasyonlar, ozel fontlar (Outfit) ve modern tipografi.
-- **Aydinlik & Karanlik Tema:** Kullanici tercihine gore aninda degisebilen, admin panelinden ozel renk paletleri (Primary/Secondary) ayarlanabilen tema sistemi. CSS enjeksiyonuna karsi hex renk denetimi uygulanmistir.
-- **Coklu Dil Destegi (TR/EN):** Google Ceviri API entegrasyonu (TLS sertifika dogrulamali) sayesinde admin panelinden girilen Turkce icerikler otomatik olarak Ingilizceye cevrilir.
-- **Yazdirilabilir CV Destegi:** Ozellestirilmis ve dogrudan PDF olarak kaydedilebilir/yazdirilabilir TR/EN CV sablonu ([`cv.php`](file:///D:/GitHub/kisiselsite/cv.php)).
-- **Resimlerde Lazy Loading:** Web performansini artirmak amaciyla gorsellerin tembel yuklenmesi (lazy loading) destegi.
-- **Yonetim Paneli (Admin Dashboard):** Sitedeki tum icerikleri yonetme imkani:
-  - **Genel Ayarlar:** Site basligi, sosyal medya linkleri, logo yazilari, profil fotografi, favicon yonetimi ve yonetici bilgileri.
-  - **Yetenekler:** Yuzdelik oranlar, kategoriler ve dil bazli isimler.
-  - **Portfoy/Projeler:** Gorsel, kategori, detayli TR/EN aciklama ve GitHub/Canli linkleri.
-  - **Blog Yonetimi:** Blog gonderileri ekleme, kapak gorseli yukleme, TR/EN metin destegi ve ziyaretci sayaclari.
-  - **Yorum Yonetimi:** Blog yazilarina gelen ziyaretci yorumlarini onaylama, yayindan kaldirma ve silme islemleri (CSRF ve bot tuzakli).
-  - **Zaman Cizelgesi:** Egitim ve Is deneyimleri (Siralama ve tarih araliklari TR/EN yonetimi).
-  - **Sertifikalar:** Dogrulama linkleri, veren kuruluslar ve gorsel yukleme.
-  - **Referans Yonetimi:** CV sayfasinda gorunur referans bilgileri ekleme, duzenleme ve siralama.
-  - **Gelen Kutusu:** Iletisim formundan gelen mesajlari okuma, filtreleme ve yonetme.
-- **Istatistikler ve Analitik:** SQLite uzerinde calisan entegre sayfa goruntulenmesi ve gunluk tekil ziyaretci sayaci.
-- **Google Play & App Store Uyumlu Gizlilik Politikasi:** Mobil uygulamalar (Bal Gamepad, Bal Tarifler vb.) ve web projeleri icin proje bazinda ozel gizlilik politikasi tanimlama (TR/EN metin destegi), admin panelinden sayfa acma/kapama secicisi (`has_privacy_policy`), temiz URL yonlendirmeleri (`/privacy/<slug>`), interaktif proje secici acilir kutusu ve Google Play crawlerlari ile tam uyumlu resmi gizlilik politikasi altyapisi ([`privacy.html`](file:///D:/GitHub/kisiselsite/privacy.html) & [`privacy.php`](file:///D:/GitHub/kisiselsite/privacy.php)).
+- **Yenilenmis Editoryal Arayuz (`style.css`):** `Instrument Serif`, `Plus Jakarta Sans` ve `JetBrains Mono` tipografisi, mobil acilir menu, kompakt proje gorsel cerceveleri (`150px` kart, `290px` detay slider), emojisiz SVG ikonlar ve tam `balcioglutr` karanlik/aydinlik tema uyumu.
+- **Yenilenmis Yonetim Paneli (`admin/`):** Ortak parcali sablon mimarisi (`admin/partials/`), karanlik/aydinlik tema anahtari, 4 KPI karti, 7 gunluk ziyaretci grafigi, sekmeli genel ayarlar, canli okunmamis mesaj/yorum sayaclari ve mobil yan menu cekmecesi.
+- **Otomatik E-posta Bildirim Sistemi (`includes/mailer.php`, `admin/mail.php`):** Gelen iletisim mesajlari ve onay bekleyen blog yorumlari icin bagimliliksiz SMTP (STARTTLS/SSL) ve PHP `mail()` destegi, AES-256-CBC sifreli SMTP parola saklama, otomatik ziyaretci yaniti, HTML/duz metin e-posta sablonu, gonderim gunlugu (`mail_logs`) ve `admin/messages.php` uzerinden tek tikla yeniden gonderim.
+- **AI/LLM & SEO Kesif Dosyalari:**
+  - `llms.php` & `llms-full.php` (`/llms.txt` ve `/llms-full.txt` otomatik uretimi ve atomik dosya senkronizasyonu `includes/llms_generator.php`)
+  - `robots.txt` (arama motorlari ve AI tarayicilari icin acik kurallar)
+  - `.well-known/security.txt` (RFC 9116), `humans.txt`, `manifest.webmanifest`
+  - `index.php` uzerinde Schema.org `Person` JSON-LD yapilandirilmis verisi
+  - Dinamik `sitemap.php` (`/sitemap.xml`)
+- **Coklu Dil & Otomatik Ceviri (TR/EN):**
+  - Akademik tarih ve donem ceviri yardimcisi (`translate_date_range()`), kategori etiketi cevirisi (`translate_category_label()`).
+  - Google Translate + MyMemory yedekli `auto_translate()` ve admin panelinde tek tikla eksik cevirileri doldurma (`sync_missing_translations()`).
+- **Guvenli Favicon / Ikon Yukleme:** Magic-byte dogrulamali `.ico`, `.png`, `.jpg`, `.webp` yuklemesi, kok `/favicon.ico` aynalamasi ve tarayici onbellek kirma (`?v=mtime`). SVG yuklemeleri Stored XSS riskine karsi engellenir.
+- **Yazdirilabilir CV (`cv.php`) ve Google Play Uyumlu Gizlilik Politikasi (`privacy.php`, `privacy.html`).**
 
 ---
 
-## Guvenlik Mimarisi ve Sertlestirme
+## Guvenlik Mimarisi
 
-Sistem uzerinde kapsamli guvenlik denetimleri gerceklestirilmis ve asagidaki koruma katmanlari devreye alinmistir:
-
-1. **Kaba Kuvvet (Brute-Force) ve Hizmet Engelleme Korumasi:**
-   - [`includes/auth.php`](file:///D:/GitHub/kisiselsite/includes/auth.php) icerisinde veritabani destekli kalici IP hiz sinirlama (`login_attempts` tablosu).
-   - 15 dakikalik zaman diliminde 5 hatali giris denemesini asan IP adresleri kilitlenir.
-   - Zamanlama saldirilarini (timing attacks) engellemek amaciyla sahte hash karsilastirmalari uygulanir.
-2. **Oturum Guvenligi:**
-   - Siki oturum yapilandirmasi: `use_strict_mode = 1`, `cookie_httponly = 1`, `cookie_samesite = Strict`.
-   - Istemci degismezligi (session hijacking) denetimi: SHA-256 tabanli User-Agent ve IP alt agi (subnet) parmak izi dogrulamasi.
-   - Oturum sabitlemeye karsi oturum acilisinda `session_regenerate_id(true)`.
-3. **CSRF Korumasi:**
-   - Formlar ve AJAX istekleri icin `random_bytes(32)` ile kriptografik olarak guvenli CSRF belirtecleri.
-   - Zamanlama guvenli dogrulama (`hash_equals`) ve tip guvenligi denetimi.
-   - Tum admin CRUD aksiyonlarinda (silme, durum degistirme, yedekleme) ve oturum kapatmada zorunlu CSRF dogrulamasi ([`admin/logout.php`](file:///D:/GitHub/kisiselsite/admin/logout.php)). Dogrudan erisimlerde Logout CSRF onleyici onay arayuzu.
-4. **Dosya Yukleme ve Dizin Atlama (Path Traversal) Guvenligi:**
-   - Gorsel yuklemelerinde MIME tipi denetimi (`finfo`).
-   - Proje ek dosyalarinda siki izin listesi (strict allowlist); calistirilabilir script uzantilari (`.php*`, `.cgi`, `.py`, `.sh`, `.bat` vb.) engellenir.
-   - Favicon yuklemelerinde Depolanmis XSS (Stored XSS) onlemek icin SVG formatina izin verilmez.
-   - Yuklenen dosyalari silerken [`safe_delete_upload()`](file:///D:/GitHub/kisiselsite/includes/functions.php) ile `realpath()` ve kok dizin sinir kontrolu.
-   - `/uploads/.htaccess` ile yukleme dizininde betik calistirma tamamen yasaklanmistir.
-5. **XSS ve Enjeksiyon Korumasi:**
-   - Tum HTML ciktilarinda [`escape()`](file:///D:/GitHub/kisiselsite/includes/functions.php) (`htmlspecialchars`).
-   - Markdown iceriklerinde istemci tarafinda DOMPurify ile sanitizasyon.
-   - Dinamik renk ve baglanti alanlarinda [`sanitize_hex_color()`](file:///D:/GitHub/kisiselsite/includes/functions.php) ve [`sanitize_url()`](file:///D:/GitHub/kisiselsite/includes/functions.php).
-   - PDO parametreli sorgulari (Prepared Statements) ile 100% SQL Injection korumasi.
-6. **Iletisim Formu Bot ve Flood Korumasi (IP Rate Limiting & Cooldown):**
-   - [`api/contact.php`](file:///D:/GitHub/kisiselsite/api/contact.php) uzerinde gorunmez honeypot tuzagi, CSRF belirtec dogrulamasi.
-   - Çerez sifirlamalarina karsi kalici veritabani tabanli IP hiz sinirlama (`check_contact_rate_limit()`):
-     - Ayni IP'den pes pese gonderimlerde 60 saniyelik zorunlu bekleme suresi (cooldown).
-     - 1 saatlik kayan pencerede IP basina azami 5 mesaj siniri.
-     - Sinir asiminda HTTP 429 Too Many Requests ve dinamik `Retry-After` basligi.
-     - On yuzde form butonunda otomatik canli geri sayim sayaci ve admin panelinde gonderen IP adresini goruntuleme ([`docs/contact_rate_limiting.md`](file:///D:/GitHub/kisiselsite/docs/contact_rate_limiting.md)).
-7. **Sunucu ve Baslik Guvenligi (Security Headers & Hardening):**
-   - [`.htaccess`](file:///D:/GitHub/kisiselsite/.htaccess), [`data/.htaccess`](file:///D:/GitHub/kisiselsite/data/.htaccess) ve [`uploads/.htaccess`](file:///D:/GitHub/kisiselsite/uploads/.htaccess) uzerinde hem Apache 2.4 hem de Apache 2.2 (`mod_authz_core`) cift katmanli direktifleriyle dizin listeleme ve dosya korumasi.
-   - Hassas dosya uzantilari (`.git`, `.env`, `.db`, `.sqlite`, `.lock`, `.yml`, `.ini`, `.log` vb.) dis erisime tamamen kapatilmistir.
-   - Apache `mod_headers` ve PHP bootstrap katmaninda ([`send_security_headers()`](file:///D:/GitHub/kisiselsite/includes/functions.php)) sunucu turunden bagimsiz HTTP guvenlik basliklari (`X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-XSS-Protection: 1; mode=block`, `Permissions-Policy`, `X-Permitted-Cross-Domain-Policies: none`) zorunlu kilinmistir.
-
----
-
-## Kurulum ve Calistirma
-
-Bu proje **PHP (8.0+)** ve **SQLite3** kullanilarak gelistirilmistir. Harici bir MySQL sunucusuna ihtiyac duymaz, veritabani dogrudan `data/site.db` dosyasi icinde tutulur (opsiyonel MySQL destegi mevcuttur).
-
-### Gereksinimler
-- PHP 8.0 veya uzeri
-- PHP eklentileri: `pdo_sqlite`, `sqlite3`, `curl` (otomatik ceviri icin), `openssl` (otomatik ceviri icin)
-
-### Adimlar
-
-1. Projeyi bilgisayariniza indirin veya klonlayin:
-   ```bash
-   git clone https://github.com/Eminbalci/kisiselsite.git
-   ```
-2. Proje dizinine gidin:
-   ```bash
-   cd kisiselsite
-   ```
-3. Yerel PHP sunucusunu baslatin:
-   ```bash
-   php -S localhost:8000
-   ```
-4. Tarayicinizda [http://localhost:8000](http://localhost:8000) adresine giderek siteyi goruntuleyin.
-5. Yonetim paneline girmek icin [http://localhost:8000/admin](http://localhost:8000/admin) adresini ziyaret edin:
-   - Varsayilan Admin Kullanici Adi: `admin`
-   - Varsayilan Admin Sifresi: `123456`
-   *(Giris yaptiktan sonra sifrenizi Ayarlar sayfasindan degistirmeniz onerilir.)*
-
----
-
-## Canli Sunucuya (cPanel / Apache vb.) Yukleme (Deployment)
-
-1. Proje dosyalarini bir `.zip` arsivi haline getirin (Git dizinleri veya yerel gecici dosyalari haric tutun).
-2. Hosting panelinize (cPanel vb.) giris yapin ve **Dosya Yoneticisi (File Manager)** acin.
-3. Sitenin yayinlanacagi ana dizine (`public_html`) arsivi yukleyip cikartin.
-4. **Klasor ve Veritabani Izinleri:**
-   - `data` klasorunun izni **755** olmalidir.
-   - `data/site.db` dosyasinin izni **664** veya **666** olmalidir.
-   - `uploads` klasorunun izni **755** olmalidir.
-5. **PHP Modulleri:**
-   PHP surumunun **8.0 veya uzeri** oldugundan ve su modullerin aktif oldugundan emin olun: `pdo_sqlite`, `sqlite3`, `curl`, `openssl`, `fileinfo`.
-6. **Dosya Yukleme Limitleri:**
-   Yukleme boyut limitleri hakkinda detayli bilgi icin [`docs/upload_limit_configuration.md`](file:///D:/GitHub/kisiselsite/docs/upload_limit_configuration.md) dokumanini inceleyin.
+1. **Uygulama Guvenlik Duvari & IP Engelleme (`includes/security.php`, `admin/security.php`):**
+   - `blocked_ips` tablosu ile sureli/kalici IP engelleme (localhost ve kendi IP korumali).
+   - `REQUEST_URI` / `QUERY_STRING` uzerinde null byte, path traversal, CMS tarama (`.env`, `.git`, `wp-admin`, `site.db`), SQLi/XSS problari ve kotu amacli tarayici User-Agent engellemesi.
+   - Tum olaylar `security_logs` tablosuna kaydedilir; sistem saglik kontrolleri `admin/security.php` ekranindan izlenir.
+2. **HTTP Guvenlik Basliklari:** `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, HTTPS uzerinde `Strict-Transport-Security`, `X-Powered-By` gizleme.
+3. **Kimlik Dogrulama ve Oturum (`includes/auth.php`):** Kalici IP brute-force siniri (`login_attempts`), `use_strict_mode`, `HttpOnly`, `SameSite=Strict`, subnet+UA parmak izi dogrulamasi, 30 dk zaman asimi, `session_regenerate_id(true)`.
+4. **CSRF ve Bot Korumasi:** Kriptografik `hash_equals` CSRF dogrulamasi (cikis ve tum admin islemleri dahil), honeypot alani, HMAC imzali form zamanlama tuzagi (`form_ts` / `form_sig`) ve `api/contact.php` uzerinde 60s cooldown + saatlik 5 mesaj IP hiz siniri.
+5. **Dosya ve Veritabani Guvenligi:** PDO parametreli sorgular, `safe_delete_upload()` path traversal korumasi, `includes/.htaccess`, `data/.htaccess`, `docs/.htaccess`, `uploads/.htaccess` (betik calistirma kapali) ve Apache 2.2/2.4 uyumlu kok `.htaccess`.
 
 ---
 
 ## Dizin Yapisi
 
-- `/admin/` - Yonetim paneli dosyalari (Dashboard, CRUD modulleri, oturum yonetimi).
-- `/api/` - Iletisim formu icin AJAX tabanli JSON ucnoktasi ([`api/contact.php`](file:///D:/GitHub/kisiselsite/api/contact.php)).
-- `/data/` - SQLite veritabani dosyasinin (`site.db`) bulundugu dizin. `.htaccess` ile dogrudan web erisimine kapatilmistir.
-- `/docs/` - Teknik dokumantasyon ve denetim raporlari:
-  - [`docs/contact_rate_limiting.md`](file:///D:/GitHub/kisiselsite/docs/contact_rate_limiting.md): Iletisim formu kalici IP hiz sinirlama ve zaman asimi (cooldown) mimarisi.
-  - [`docs/security_and_error_audit_2026.md`](file:///D:/GitHub/kisiselsite/docs/security_and_error_audit_2026.md): Kapsamli guvenlik sertlestirme ve hata denetim raporu (2026).
-  - [`docs/privacy_policy_page.md`](file:///D:/GitHub/kisiselsite/docs/privacy_policy_page.md): Gizlilik politikasi mimarisi ve Google Play / Web uyumluluk dokumani.
-  - [`docs/security_and_code_quality_audit.md`](file:///D:/GitHub/kisiselsite/docs/security_and_code_quality_audit.md): Genel ve cekirdek guvenlik denetim raporu.
-  - [`docs/admin_crud_security_audit.md`](file:///D:/GitHub/kisiselsite/docs/admin_crud_security_audit.md): Admin CRUD modulleri guvenlik denetim raporu.
-  - [`docs/auth_and_security.md`](file:///D:/GitHub/kisiselsite/docs/auth_and_security.md): Kimlik dogrulama, oturum ve CSRF guvenlik mimarisi.
-  - [`docs/database_architecture.md`](file:///D:/GitHub/kisiselsite/docs/database_architecture.md): Cift katmanli veritabani semasi ve tablo yapilari.
-  - [`docs/helper_functions.md`](file:///D:/GitHub/kisiselsite/docs/helper_functions.md): Yardimci fonksiyonlar ve tip bildirimleri.
-  - [`docs/upload_limit_configuration.md`](file:///D:/GitHub/kisiselsite/docs/upload_limit_configuration.md): Dosya yukleme boyutu yapilandirmasi.
-- `/includes/` - Veritabani baglantisi ([`includes/db.php`](file:///D:/GitHub/kisiselsite/includes/db.php)), kimlik dogrulama ([`includes/auth.php`](file:///D:/GitHub/kisiselsite/includes/auth.php)), yapilandirma ([`includes/config.php`](file:///D:/GitHub/kisiselsite/includes/config.php)) ve yardimci fonksiyonlar ([`includes/functions.php`](file:///D:/GitHub/kisiselsite/includes/functions.php)).
-- `/uploads/` - Yuklenen gorsel ve dosyalarin bulundugu dizin. `.htaccess` ile betik calistirma engellenmistir.
-- `index.php` - Ana portfoy sayfasi.
-- `blog.php` - Blog listesi ve detay sayfasi.
-- `project.php` - Proje detay sayfasi.
-- `cv.php` - Yazdirilabilir TR/EN ozgecmis sayfasi.
-- `404.php` - Ozel 404 hata sayfasi.
-- `sitemap.php` - Dinamik XML site haritasi.
-- `style.css` - Sitenin genel CSS stilleri.
-- `app.js` - Animasyonlar, tema yonetimi ve AJAX isleyicileri.
+- `/admin/` — Yonetim paneli (`index.php`, `portfolio.php`, `skills.php`, `blog.php`, `comments.php`, `timeline.php`, `certificates.php`, `references.php`, `messages.php`, `mail.php`, `security.php`, `login.php`, `logout.php`) ve `/admin/partials/` ortak sablonlari.
+- `/api/contact.php` — Iletisim formu JSON uc noktasi (CSRF, honeypot, HMAC timing, rate limit, otomatik mail).
+- `/includes/` — `db.php`, `auth.php`, `security.php`, `mailer.php`, `llms_generator.php`, `functions.php`, `admin_lang.php`, `config.php`.
+- `/data/` — SQLite veritabani (`site.db`) ve sifreleme anahtari (HTTP erisimine kapali).
+- `/uploads/` — Medya ve proje ekleri (betik calistirma kapali).
+- `/docs/` — Teknik dokumantasyon:
+  - [`docs/email_notification_system.md`](file:///D:/GitHub/kisiselsite/docs/email_notification_system.md)
+  - [`docs/security_hardening_waf.md`](file:///D:/GitHub/kisiselsite/docs/security_hardening_waf.md)
+  - [`docs/llm_and_robots_discovery.md`](file:///D:/GitHub/kisiselsite/docs/llm_and_robots_discovery.md)
+  - [`docs/ui_redesign_and_admin_partials.md`](file:///D:/GitHub/kisiselsite/docs/ui_redesign_and_admin_partials.md)
+  - [`docs/contact_rate_limiting.md`](file:///D:/GitHub/kisiselsite/docs/contact_rate_limiting.md)
+  - [`docs/security_and_error_audit_2026.md`](file:///D:/GitHub/kisiselsite/docs/security_and_error_audit_2026.md)
+  - [`docs/privacy_policy_page.md`](file:///D:/GitHub/kisiselsite/docs/privacy_policy_page.md)
+  - [`docs/auth_and_security.md`](file:///D:/GitHub/kisiselsite/docs/auth_and_security.md)
+  - [`docs/database_architecture.md`](file:///D:/GitHub/kisiselsite/docs/database_architecture.md)
+  - [`docs/helper_functions.md`](file:///D:/GitHub/kisiselsite/docs/helper_functions.md)
+  - [`docs/upload_limit_configuration.md`](file:///D:/GitHub/kisiselsite/docs/upload_limit_configuration.md)
+- `llms.php`, `llms-full.php`, `llms.txt`, `llms-full.txt`, `robots.txt`, `.well-known/security.txt`, `humans.txt`, `manifest.webmanifest`, `sitemap.php`.
+
+---
+
+## Kurulum ve Canliya Alma
+
+1. PHP 8.0+ (`pdo_sqlite`, `sqlite3`, `curl`, `openssl`, `fileinfo`).
+2. Yerel test: `php -S localhost:8000`
+3. Canli sunucuya (cPanel / Apache) yuklemek icin olusturulan `kisiselsite_deploy.zip` arsivini `public_html` dizinine acin.
+4. `data` ve `uploads` klasorlerine `755`, `data/site.db` dosyasina `664` izni verin.
+5. Admin panelinden **E-posta (SMTP)** ayarlarini yapilandirip **Test Gonder** ile dogrulayin ve varsayilan yonetici parolasini degistirin.
 
 ---
 
 ## Lisans
-Bu proje acik kaynak kodlu olarak sunulmustur. Kod kullanilirken veya uyarlanirken **orijinal yazar (Muhammet Emin Balcioglu)** referans gosterilmelidir.
+Bu proje **Muhammet Emin Balcioglu** tarafindan gelistirilmistir.

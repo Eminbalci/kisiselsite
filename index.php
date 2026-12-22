@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 require_once 'includes/db.php';
 require_once 'includes/functions.php';
 
@@ -10,33 +12,27 @@ $lang = get_lang();
 log_page_view($pdo);
 
 // Fetch skills
-$stmt = $pdo->query("SELECT * FROM skills ORDER BY name ASC");
-$skills = $stmt->fetchAll();
+$skills = $pdo->query("SELECT * FROM skills ORDER BY name ASC")->fetchAll();
 
-// Group skills by category
 $skills_by_category = [];
 foreach ($skills as $skill) {
     $skills_by_category[$skill['category']][] = $skill;
 }
 
-// Fetch skill categories for translation map
-$stmt = $pdo->query("SELECT name, name_en FROM skill_categories");
-$categories_db = $stmt->fetchAll();
+$categories_db = $pdo->query("SELECT name, name_en FROM skill_categories")->fetchAll();
 $cat_en_map = [];
 foreach ($categories_db as $c) {
     $cat_en_map[$c['name']] = $c['name_en'];
 }
 
 // Fetch portfolio items
-$stmt = $pdo->query("SELECT * FROM portfolio ORDER BY date_added DESC");
-$portfolio_items = $stmt->fetchAll();
+$portfolio_items = $pdo->query("SELECT * FROM portfolio ORDER BY date_added DESC")->fetchAll();
 
-// Extract unique categories from portfolio items
 $project_categories = [];
 foreach ($portfolio_items as $item) {
     if (!empty($item['category'])) {
-        $cat = trim($item['category']);
-        if (!in_array($cat, $project_categories)) {
+        $cat = trim((string)$item['category']);
+        if ($cat !== '' && !in_array($cat, $project_categories, true)) {
             $project_categories[] = $cat;
         }
     }
@@ -45,7 +41,7 @@ foreach ($portfolio_items as $item) {
 // Extract GitHub username
 $github_username = '';
 if (!empty($settings['github_link'])) {
-    $parsed_url = parse_url($settings['github_link']);
+    $parsed_url = parse_url((string)$settings['github_link']);
     if (isset($parsed_url['host']) && strpos($parsed_url['host'], 'github.com') !== false) {
         $path = isset($parsed_url['path']) ? trim($parsed_url['path'], '/') : '';
         $path_parts = explode('/', $path);
@@ -56,55 +52,107 @@ if (!empty($settings['github_link'])) {
 }
 
 // Fetch timeline
-$stmt = $pdo->query("SELECT * FROM timeline ORDER BY type, display_order ASC, id DESC");
-$timeline_items = $stmt->fetchAll();
-
+$timeline_items = $pdo->query("SELECT * FROM timeline ORDER BY type, display_order ASC, id DESC")->fetchAll();
 $timeline_edu = [];
 $timeline_exp = [];
 foreach ($timeline_items as $item) {
-    if ($item['type'] === 'edu') $timeline_edu[] = $item;
-    else $timeline_exp[] = $item;
+    if ($item['type'] === 'edu') {
+        $timeline_edu[] = $item;
+    } else {
+        $timeline_exp[] = $item;
+    }
 }
 
 // Fetch certificates
-$stmt = $pdo->query("SELECT * FROM certificates ORDER BY date_issued DESC");
-$certificates = $stmt->fetchAll();
+$certificates = $pdo->query("SELECT * FROM certificates ORDER BY date_issued DESC")->fetchAll();
 
 // Fetch blog posts
-$stmt = $pdo->query("SELECT * FROM blog ORDER BY date_added DESC LIMIT 3");
-$blog_posts = $stmt->fetchAll();
+$blog_posts = $pdo->query("SELECT * FROM blog ORDER BY date_added DESC LIMIT 3")->fetchAll();
 
-// Dynamic Site URL for SEO canonical and share tags
+// Site URL, theme colors, monogram, anti-bot form timing token
 $site_url = get_site_url();
+$dark_primary = sanitize_hex_color($settings['theme_color'] ?? '#E07A4F', '#E07A4F');
+$dark_secondary = sanitize_hex_color($settings['theme_secondary_color'] ?? '#EE8C62', '#EE8C62');
+$light_primary = sanitize_hex_color($settings['theme_color_light'] ?? '#C2572B', '#C2572B');
+$light_secondary = sanitize_hex_color($settings['theme_secondary_color_light'] ?? '#A34520', '#A34520');
+$admin_name = (string)($settings['admin_name'] ?? 'Portfolio');
+$logo_text = (string)($settings['logo_text'] ?? '');
+$name_parts = preg_split('/\s+/', trim($admin_name)) ?: [];
+$monogram = '';
+if (!empty($name_parts[0])) {
+    $monogram .= mb_strtoupper(mb_substr($name_parts[0], 0, 1));
+}
+if (count($name_parts) > 1) {
+    $monogram .= mb_strtoupper(mb_substr($name_parts[count($name_parts) - 1], 0, 1));
+}
+if ($monogram === '') {
+    $monogram = 'P';
+}
+$form_time = generate_form_time_token();
+$meta_desc = mb_strimwidth(strip_tags(get_setting_lang($settings, 'about_text')), 0, 160, '...');
+
+$same_as = [];
+foreach (['github_link', 'linkedin_link', 'instagram_link'] as $sk) {
+    $u = sanitize_url($settings[$sk] ?? '');
+    if ($u !== '') {
+        $same_as[] = $u;
+    }
+}
+$json_ld = [
+    '@context' => 'https://schema.org',
+    '@type' => 'Person',
+    'name' => $admin_name,
+    'jobTitle' => get_setting_lang($settings, 'admin_title'),
+    'description' => $meta_desc,
+    'url' => $site_url . '/',
+];
+if (!empty($settings['email'])) {
+    $json_ld['email'] = 'mailto:' . $settings['email'];
+}
+if (!empty($settings['profile_image'])) {
+    $json_ld['image'] = $site_url . '/uploads/' . $settings['profile_image'];
+}
+if (!empty($same_as)) {
+    $json_ld['sameAs'] = $same_as;
+}
 ?>
 <!DOCTYPE html>
-<html lang="<?php echo $lang; ?>">
+<html lang="<?php echo escape($lang); ?>">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    
-    <!-- SEO Optimization -->
+
     <title><?php echo escape(get_setting_lang($settings, 'site_title')); ?></title>
-    <meta name="description" content="<?php echo escape(mb_strimwidth(strip_tags(get_setting_lang($settings, 'about_text')), 0, 160, '...')); ?>">
-    <meta name="keywords" content="<?php echo escape($settings['admin_name']); ?>, mekatronik, bilgisayar mühendisliği, portfolio, portfolyo, projeler, python, c#, java, web geliştirme">
+    <meta name="description" content="<?php echo escape($meta_desc); ?>">
+    <meta name="keywords" content="<?php echo escape($admin_name); ?>, mekatronik, bilgisayar mühendisliği, portfolio, portfolyo, projeler, python, c#, java, web geliştirme">
     <meta name="robots" content="index, follow">
     <link rel="canonical" href="<?php echo escape($site_url); ?>/">
-    
-    <!-- Favicon -->
+    <link rel="manifest" href="<?php echo escape($site_url); ?>/manifest.webmanifest">
+    <link rel="alternate" type="text/plain" title="llms.txt" href="<?php echo escape($site_url); ?>/llms.txt">
+    <meta name="theme-color" content="<?php echo escape($dark_primary); ?>">
+
     <?php if (!empty($settings['site_favicon']) && file_exists('uploads/' . $settings['site_favicon'])): ?>
-        <link rel="icon" type="<?php 
-            $fav_ext = pathinfo($settings['site_favicon'], PATHINFO_EXTENSION);
-            if ($fav_ext === 'svg') echo 'image/svg+xml';
-            elseif ($fav_ext === 'ico') echo 'image/x-icon';
-            else echo 'image/' . $fav_ext;
-        ?>" href="<?php echo escape($site_url); ?>/uploads/<?php echo escape($settings['site_favicon']); ?>">
+        <?php
+        $fav_path = 'uploads/' . $settings['site_favicon'];
+        $fav_ver = (int)@filemtime($fav_path);
+        $fav_ext = strtolower((string)pathinfo($settings['site_favicon'], PATHINFO_EXTENSION));
+        $fav_type = $fav_ext === 'ico' ? 'image/x-icon' : 'image/' . ($fav_ext === 'jpg' ? 'jpeg' : $fav_ext);
+        $fav_url = $site_url . '/uploads/' . $settings['site_favicon'] . '?v=' . $fav_ver;
+        ?>
+        <link rel="icon" type="<?php echo escape($fav_type); ?>" href="<?php echo escape($fav_url); ?>">
+        <link rel="shortcut icon" type="<?php echo escape($fav_type); ?>" href="<?php echo escape($fav_url); ?>">
+        <?php if ($fav_ext !== 'ico'): ?>
+            <link rel="apple-touch-icon" href="<?php echo escape($fav_url); ?>">
+        <?php endif; ?>
+    <?php elseif (file_exists('favicon.ico')): ?>
+        <link rel="icon" type="image/x-icon" href="<?php echo escape($site_url); ?>/favicon.ico?v=<?php echo (int)@filemtime('favicon.ico'); ?>">
     <?php endif; ?>
-    
-    <!-- Open Graph / Facebook -->
+
+    <!-- Open Graph -->
     <meta property="og:type" content="website">
     <meta property="og:url" content="<?php echo escape($site_url); ?>/">
-    <meta property="og:title" content="<?php echo escape($settings['site_title']); ?>">
-    <meta property="og:description" content="<?php echo escape(mb_strimwidth(strip_tags($settings['about_text']), 0, 160, '...')); ?>">
+    <meta property="og:title" content="<?php echo escape(get_setting_lang($settings, 'site_title')); ?>">
+    <meta property="og:description" content="<?php echo escape($meta_desc); ?>">
     <?php if (!empty($settings['profile_image'])): ?>
         <meta property="og:image" content="<?php echo escape($site_url); ?>/uploads/<?php echo escape($settings['profile_image']); ?>">
     <?php endif; ?>
@@ -112,35 +160,32 @@ $site_url = get_site_url();
     <!-- Twitter -->
     <meta property="twitter:card" content="summary_large_image">
     <meta property="twitter:url" content="<?php echo escape($site_url); ?>/">
-    <meta property="twitter:title" content="<?php echo escape($settings['site_title']); ?>">
-    <meta property="twitter:description" content="<?php echo escape(mb_strimwidth(strip_tags($settings['about_text']), 0, 160, '...')); ?>">
+    <meta property="twitter:title" content="<?php echo escape(get_setting_lang($settings, 'site_title')); ?>">
+    <meta property="twitter:description" content="<?php echo escape($meta_desc); ?>">
     <?php if (!empty($settings['profile_image'])): ?>
         <meta property="twitter:image" content="<?php echo escape($site_url); ?>/uploads/<?php echo escape($settings['profile_image']); ?>">
     <?php endif; ?>
-    
-    <!-- Premium Fonts -->
+
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <!-- CSS File -->
-    <link rel="stylesheet" href="style.css">
-    
-    <!-- Dynamic Theme Colors -->
+    <link rel="stylesheet" href="<?php echo escape($site_url); ?>/style.css?v=<?php echo (int)@filemtime(__DIR__ . '/style.css'); ?>">
+
     <style>
     :root {
-        --primary: <?php echo escape(sanitize_hex_color($settings['theme_color'] ?? '#d97706', '#d97706')); ?>;
-        --primary-glow: <?php echo hex2rgba(sanitize_hex_color($settings['theme_color'] ?? '#d97706', '#d97706'), 0.35); ?>;
-        --secondary: <?php echo escape(sanitize_hex_color($settings['theme_secondary_color'] ?? '#fbbf24', '#fbbf24')); ?>;
-        --secondary-glow: <?php echo hex2rgba(sanitize_hex_color($settings['theme_secondary_color'] ?? '#fbbf24', '#fbbf24'), 0.35); ?>;
+        --primary: <?php echo escape($dark_primary); ?>;
+        --primary-glow: <?php echo hex2rgba($dark_primary, 0.24); ?>;
+        --secondary: <?php echo escape($dark_secondary); ?>;
+        --secondary-glow: <?php echo hex2rgba($dark_secondary, 0.18); ?>;
     }
     html.light-theme, body.light-theme {
-        --primary: <?php echo escape(sanitize_hex_color($settings['theme_color_light'] ?? '#2563eb', '#2563eb')); ?>;
-        --primary-glow: <?php echo hex2rgba(sanitize_hex_color($settings['theme_color_light'] ?? '#2563eb', '#2563eb'), 0.35); ?>;
-        --secondary: <?php echo escape(sanitize_hex_color($settings['theme_secondary_color_light'] ?? '#60a5fa', '#60a5fa')); ?>;
-        --secondary-glow: <?php echo hex2rgba(sanitize_hex_color($settings['theme_secondary_color_light'] ?? '#60a5fa', '#60a5fa'), 0.35); ?>;
+        --primary: <?php echo escape($light_primary); ?>;
+        --primary-glow: <?php echo hex2rgba($light_primary, 0.16); ?>;
+        --secondary: <?php echo escape($light_secondary); ?>;
+        --secondary-glow: <?php echo hex2rgba($light_secondary, 0.14); ?>;
     }
     </style>
-    
-    <!-- Instant Theme Loader to prevent flash -->
+
+    <script type="application/ld+json"><?php echo json_encode($json_ld, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); ?></script>
     <script>
         if (localStorage.getItem('theme') === 'light') {
             document.documentElement.classList.add('light-theme');
@@ -149,105 +194,218 @@ $site_url = get_site_url();
 </head>
 <body>
     <script>
-        // Check theme immediately on body parse to prevent flash
         if (localStorage.getItem('theme') === 'light') {
             document.body.classList.add('light-theme');
         }
     </script>
 
-    <!-- Background Glow Blobs -->
-    <div class="bg-gradients">
-        <div class="gradient-blob blob-1"></div>
-        <div class="gradient-blob blob-2"></div>
-    </div>
+    <div class="bg-gradients" aria-hidden="true"></div>
 
-    <!-- Navigation Header -->
+    <!-- Navigation -->
     <nav class="navbar" id="main-nav">
         <div class="nav-container">
-            <?php if (!empty($settings['logo_text'])): ?>
             <a href="#" class="logo">
-                <span><?php echo escape($settings['logo_text']); ?></span>
+                <span class="logo-mark"><?php echo escape($monogram); ?></span>
+                <?php if ($logo_text !== ''): ?>
+                    <span><?php echo escape($logo_text); ?></span>
+                <?php endif; ?>
             </a>
-            <?php else: ?>
-            <div style="width: 50px;"></div>
-            <?php endif; ?>
-            <div class="nav-actions" style="display: flex; align-items: center; gap: 20px;">
+
+            <div class="nav-actions">
                 <ul class="nav-links">
-                    <li><a href="#hakkimda"><?php echo __('Hakkımda', 'About Me'); ?></a></li>
+                    <li><a href="#hakkimda"><?php echo __('Hakkımda', 'About'); ?></a></li>
                     <li><a href="#yetenekler"><?php echo __('Yetenekler', 'Skills'); ?></a></li>
-                    <li><a href="#portfoy"><?php echo __('Portföy', 'Portfolio'); ?></a></li>
+                    <li><a href="#portfoy"><?php echo __('Projeler', 'Projects'); ?></a></li>
+                    <?php if (count($blog_posts) > 0): ?>
+                        <li><a href="#blog"><?php echo __('Blog', 'Blog'); ?></a></li>
+                    <?php endif; ?>
                     <li><a href="#iletisim"><?php echo __('İletişim', 'Contact'); ?></a></li>
                 </ul>
-                <div class="lang-switcher" style="display: flex; gap: 5px; align-items: center;">
-                    <a href="?lang=tr" style="color: <?php echo $lang === 'tr' ? 'var(--primary)' : 'var(--text-color)'; ?>; font-weight: <?php echo $lang === 'tr' ? 'bold' : 'normal'; ?>; text-decoration: none;">TR</a>
-                    <span style="color: var(--border-glass);">|</span>
-                    <a href="?lang=en" style="color: <?php echo $lang === 'en' ? 'var(--primary)' : 'var(--text-color)'; ?>; font-weight: <?php echo $lang === 'en' ? 'bold' : 'normal'; ?>; text-decoration: none;">EN</a>
+
+                <div class="nav-controls">
+                    <div class="lang-switcher">
+                        <a href="?lang=tr" class="<?php echo $lang === 'tr' ? 'active' : ''; ?>">TR</a>
+                        <a href="?lang=en" class="<?php echo $lang === 'en' ? 'active' : ''; ?>">EN</a>
+                    </div>
+                    <button id="theme-toggle" class="theme-toggle-btn" aria-label="Tema Değiştir">
+                        <span class="theme-toggle-icon"></span>
+                    </button>
+                    <button id="mobile-menu-btn" class="mobile-menu-btn" aria-label="Menü" aria-expanded="false">
+                        <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+                    </button>
                 </div>
-                <button id="theme-toggle" class="theme-toggle-btn" aria-label="Tema Değiştir">
-                    <span class="theme-toggle-icon">🌙</span>
-                </button>
             </div>
+        </div>
+        <div class="mobile-nav-drawer" id="mobile-nav-drawer">
+            <a href="#hakkimda"><?php echo __('Hakkımda', 'About'); ?></a>
+            <a href="#yetenekler"><?php echo __('Yetenekler', 'Skills'); ?></a>
+            <a href="#portfoy"><?php echo __('Projeler', 'Projects'); ?></a>
+            <?php if (count($blog_posts) > 0): ?>
+                <a href="#blog"><?php echo __('Blog', 'Blog'); ?></a>
+            <?php endif; ?>
+            <a href="#iletisim"><?php echo __('İletişim', 'Contact'); ?></a>
         </div>
     </nav>
 
     <!-- Hero Section -->
     <section class="hero" id="hakkimda">
         <div class="hero-content">
-            <p class="hero-subtitle"><?php echo __('Merhaba, Ben', 'Hello, I am'); ?></p>
-            <h1 class="hero-title"><span><?php echo escape($settings['admin_name']); ?></span></h1>
-            <h2 style="font-size: 1.8rem; font-weight: 600; margin-bottom: 25px; color: var(--text-secondary);">
-                <?php echo escape(get_setting_lang($settings, 'admin_title')); ?>
-            </h2>
-            <p class="hero-desc">
-                <?php echo nl2br(escape(get_setting_lang($settings, 'about_text'))); ?>
-            </p>
+            <div class="hero-badge">
+                <span class="status-dot" aria-hidden="true"></span>
+                <span><?php echo __('İş birliklerine ve yeni projelere açık', 'Open to collaborations & new projects'); ?></span>
+            </div>
+            <h1 class="hero-title"><span><?php echo escape($admin_name); ?></span></h1>
+            <h2 class="hero-role"><?php echo escape(get_setting_lang($settings, 'admin_title')); ?></h2>
+            <p class="hero-desc"><?php echo nl2br(escape(get_setting_lang($settings, 'about_text'))); ?></p>
+
             <div class="hero-buttons">
-                <a href="#iletisim" class="btn btn-primary"><?php echo __('İletişime Geç', 'Get In Touch'); ?></a>
-                <a href="#portfoy" class="btn btn-outline"><?php echo __('Çalışmalarımı Gör', 'View My Work'); ?></a>
+                <a href="#iletisim" class="btn btn-primary">
+                    <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+                    <span><?php echo __('İletişime Geç', 'Get In Touch'); ?></span>
+                </a>
+                <a href="#portfoy" class="btn btn-outline">
+                    <span><?php echo __('Projelerimi Gör', 'View Projects'); ?></span>
+                    <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+                </a>
+                <a href="cv.php?lang=<?php echo escape($lang); ?>" target="_blank" rel="noopener noreferrer" class="btn btn-outline">
+                    <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                    <span>CV</span>
+                </a>
+            </div>
+
+            <div class="hero-stats">
+                <div>
+                    <div class="hero-stat-value"><?php echo count($portfolio_items); ?></div>
+                    <div class="hero-stat-label"><?php echo __('Proje', 'Projects'); ?></div>
+                </div>
+                <div>
+                    <div class="hero-stat-value"><?php echo count($skills); ?></div>
+                    <div class="hero-stat-label"><?php echo __('Yetenek', 'Skills'); ?></div>
+                </div>
+                <div>
+                    <div class="hero-stat-value"><?php echo count($certificates); ?></div>
+                    <div class="hero-stat-label"><?php echo __('Sertifika', 'Certificates'); ?></div>
+                </div>
             </div>
         </div>
-        <div class="hero-image-wrapper">
-            <div class="hero-image-glow">
-                <?php if (!empty($settings['profile_image'])): ?>
-                    <img src="uploads/<?php echo escape($settings['profile_image']); ?>" alt="<?php echo escape($settings['admin_name']); ?>" class="hero-image">
-                <?php else: ?>
-                    <!-- Premium SVG Avatar Fallback -->
-                    <svg viewBox="0 0 100 100" class="hero-image" style="background: radial-gradient(circle, #2e3b5e 0%, #0d1326 100%);">
-                        <defs>
-                            <linearGradient id="svgGlow" x1="0%" y1="0%" x2="100%" y2="100%">
-                                <stop offset="0%" stop-color="#6366f1" />
-                                <stop offset="100%" stop-color="#a855f7" />
-                            </linearGradient>
-                        </defs>
-                        <circle cx="50" cy="40" r="18" fill="url(#svgGlow)" opacity="0.85"/>
-                        <path d="M50,62 C32,62 24,72 24,80 C24,84 50,84 50,84 C50,84 76,84 76,80 C76,72 68,62 50,62 Z" fill="url(#svgGlow)" opacity="0.85"/>
-                    </svg>
+
+        <div class="hero-visual">
+            <div class="hero-portrait-frame">
+                <div class="hero-portrait-inner">
+                    <?php if (!empty($settings['profile_image']) && file_exists('uploads/' . $settings['profile_image'])): ?>
+                        <img src="uploads/<?php echo escape($settings['profile_image']); ?>" alt="<?php echo escape($admin_name); ?>" class="hero-image">
+                    <?php else: ?>
+                        <div class="portfolio-placeholder-img" style="font-size: 4rem;"><?php echo escape($monogram); ?></div>
+                    <?php endif; ?>
+                </div>
+            </div>
+
+            <div class="hero-social-row">
+                <?php if (($gh = sanitize_url($settings['github_link'] ?? '')) !== ''): ?>
+                    <a href="<?php echo escape($gh); ?>" target="_blank" rel="noopener noreferrer" class="social-icon" title="GitHub" aria-label="GitHub">
+                        <svg class="icon-svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.477 2 2 6.477 2 12c0 4.42 2.867 8.167 6.839 9.49.5.092.682-.217.682-.482 0-.237-.008-.866-.013-1.7-2.782.603-3.369-1.34-3.369-1.34-.454-1.156-1.11-1.464-1.11-1.464-.908-.62.069-.608.069-.608 1.003.07 1.531 1.03 1.531 1.03.892 1.529 2.341 1.087 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.11-4.555-4.943 0-1.091.39-1.984 1.029-2.683-.103-.253-.446-1.27.098-2.647 0 0 .84-.269 2.75 1.025A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.294 2.747-1.025 2.747-1.025.546 1.377.203 2.394.1 2.647.64.699 1.028 1.592 1.028 2.683 0 3.842-2.339 4.687-4.566 4.935.359.309.678.919.678 1.852 0 1.336-.012 2.415-.012 2.743 0 .267.18.579.688.481C19.137 20.164 22 16.418 22 12c0-5.523-4.477-10-10-10z"/></svg>
+                    </a>
+                <?php endif; ?>
+                <?php if (($li = sanitize_url($settings['linkedin_link'] ?? '')) !== ''): ?>
+                    <a href="<?php echo escape($li); ?>" target="_blank" rel="noopener noreferrer" class="social-icon" title="LinkedIn" aria-label="LinkedIn">
+                        <svg class="icon-svg" viewBox="0 0 24 24" fill="currentColor"><path d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.779-1.75-1.75s.784-1.75 1.75-1.75 1.75.779 1.75 1.75-.784 1.75-1.75 1.75zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z"/></svg>
+                    </a>
+                <?php endif; ?>
+                <?php if (($ig = sanitize_url($settings['instagram_link'] ?? '')) !== ''): ?>
+                    <a href="<?php echo escape($ig); ?>" target="_blank" rel="noopener noreferrer" class="social-icon" title="Instagram" aria-label="Instagram">
+                        <svg class="icon-svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zM12 0C8.741 0 8.333.014 7.053.072 2.695.272.273 2.69.073 7.051.014 8.333 0 8.741 0 12c0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98C15.668.014 15.259 0 12 0zm0 5.838a6.162 6.162 0 100 12.324 6.162 6.162 0 000-12.324zM12 16a4 4 0 110-8 4 4 0 010 8zm6.406-11.845a1.44 1.44 0 100 2.881 1.44 1.44 0 000-2.881z"/></svg>
+                    </a>
                 <?php endif; ?>
             </div>
         </div>
     </section>
 
-    <!-- About Section (Embedded in hero layout) -->
+    <!-- Portfolio Section -->
+    <section id="portfoy">
+        <div class="section-header">
+            <div class="section-kicker"><?php echo __('Seçilmiş Çalışmalar', 'Selected Work'); ?></div>
+            <h2 class="section-title"><?php echo __('Son', 'Latest'); ?> <span><?php echo __('Projelerim', 'Projects'); ?></span></h2>
+        </div>
+
+        <?php if (count($portfolio_items) === 0): ?>
+            <p class="empty-text"><?php echo __('Henüz portföy projesi eklenmemiş.', 'No portfolio projects added yet.'); ?></p>
+        <?php else: ?>
+            <?php if (count($project_categories) > 0): ?>
+                <div class="filter-tabs">
+                    <button class="filter-tab active" data-filter="all"><?php echo __('Tümü', 'All'); ?></button>
+                    <?php foreach ($project_categories as $cat): ?>
+                        <button class="filter-tab" data-filter="<?php echo escape(slugify($cat)); ?>"><?php echo escape(translate_category_label($cat, $lang)); ?></button>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+
+            <div class="portfolio-grid">
+                <?php foreach ($portfolio_items as $item): ?>
+                    <?php
+                    $proj_title = ($lang === 'en' && !empty($item['title_en'])) ? $item['title_en'] : $item['title'];
+                    $proj_desc = ($lang === 'en' && !empty($item['description_en'])) ? $item['description_en'] : $item['description'];
+                    $proj_link = sanitize_url($item['project_link'] ?? '');
+                    ?>
+                    <article class="portfolio-card" data-category="<?php echo !empty($item['category']) ? escape(slugify((string)$item['category'])) : ''; ?>">
+                        <div class="portfolio-img-wrapper">
+                            <?php if (!empty($item['image_path']) && file_exists('uploads/' . $item['image_path'])): ?>
+                                <img src="uploads/<?php echo escape($item['image_path']); ?>" alt="<?php echo escape($proj_title); ?>" class="portfolio-img" loading="lazy">
+                            <?php else: ?>
+                                <div class="portfolio-placeholder-img">
+                                    <span><?php echo escape(mb_strtoupper(mb_substr((string)$proj_title, 0, 1))); ?></span>
+                                </div>
+                            <?php endif; ?>
+                            <?php if (!empty($item['category'])): ?>
+                                <span class="portfolio-category-badge"><?php echo escape(translate_category_label((string)$item['category'], $lang)); ?></span>
+                            <?php endif; ?>
+                        </div>
+                        <div class="portfolio-info-body">
+                            <h3 class="portfolio-card-title"><?php echo escape($proj_title); ?></h3>
+                            <p class="portfolio-card-desc"><?php echo escape(strip_tags((string)$proj_desc)); ?></p>
+                            <div class="portfolio-card-footer">
+                                <a href="proje/<?php echo escape(urlencode((string)$item['slug'])); ?>" class="portfolio-card-link">
+                                    <span><?php echo __('Detayları Gör', 'View Details'); ?></span>
+                                    <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+                                </a>
+                                <?php if ($proj_link !== ''): ?>
+                                    <a href="<?php echo escape($proj_link); ?>" target="_blank" rel="noopener noreferrer" class="portfolio-card-link portfolio-ext-link">
+                                        <span>GitHub</span>
+                                        <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7"/><path d="M7 7h10v10"/></svg>
+                                    </a>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                    </article>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
+    </section>
 
     <!-- Skills Section -->
     <section id="yetenekler">
-        <h2 class="section-title"><?php echo __('Yetenekler', 'Skills'); ?> <span><?php echo __('& Teknolojiler', '& Technologies'); ?></span></h2>
-        
+        <div class="section-header">
+            <div class="section-kicker"><?php echo __('Teknik Yığın', 'Tech Stack'); ?></div>
+            <h2 class="section-title"><?php echo __('Yetenekler', 'Skills'); ?> <span><?php echo __('& Teknolojiler', '& Technologies'); ?></span></h2>
+        </div>
+
         <?php if (count($skills_by_category) === 0): ?>
-            <p class="empty-text">Henüz yetenek eklenmemiş.</p>
+            <p class="empty-text"><?php echo __('Henüz yetenek eklenmemiş.', 'No skills added yet.'); ?></p>
         <?php else: ?>
             <div class="skills-grid">
                 <?php foreach ($skills_by_category as $category => $cat_skills): ?>
                     <div class="skills-card">
-                        <h3><?php echo escape(($lang === 'en' && !empty($cat_en_map[$category])) ? $cat_en_map[$category] : $category); ?></h3>
+                        <h3>
+                            <span><?php echo escape(($lang === 'en' && !empty($cat_en_map[$category])) ? $cat_en_map[$category] : translate_category_label((string)$category, $lang)); ?></span>
+                            <span class="skill-count"><?php echo count($cat_skills); ?></span>
+                        </h3>
                         <?php foreach ($cat_skills as $s): ?>
                             <div class="skill-item">
                                 <div class="skill-info">
                                     <span class="skill-name"><?php echo escape(($lang === 'en' && !empty($s['name_en'])) ? $s['name_en'] : $s['name']); ?></span>
-                                    <span class="skill-percentage"><?php echo escape($s['percentage']); ?>%</span>
+                                    <span class="skill-percentage"><?php echo (int)$s['percentage']; ?>%</span>
                                 </div>
                                 <div class="skill-bar">
-                                    <div class="skill-fill" data-percent="<?php echo escape($s['percentage']); ?>"></div>
+                                    <div class="skill-fill" data-percent="<?php echo (int)$s['percentage']; ?>"></div>
                                 </div>
                             </div>
                         <?php endforeach; ?>
@@ -260,31 +418,34 @@ $site_url = get_site_url();
     <!-- Timeline Section -->
     <?php if (count($timeline_edu) > 0 || count($timeline_exp) > 0): ?>
     <section id="zaman-cizelgesi">
-        <h2 class="section-title"><?php echo __('Deneyim', 'Experience'); ?> <span><?php echo __('& Eğitim', '& Education'); ?></span></h2>
-        
-        <div class="grid grid-2" style="gap: 40px; margin-top: 30px;">
+        <div class="section-header">
+            <div class="section-kicker"><?php echo __('Geçmiş', 'Background'); ?></div>
+            <h2 class="section-title"><?php echo __('Deneyim', 'Experience'); ?> <span><?php echo __('& Eğitim', '& Education'); ?></span></h2>
+        </div>
+
+        <div class="grid grid-2">
             <?php if (count($timeline_exp) > 0): ?>
             <div>
-                <h3 style="color: var(--primary); font-size: 1.5rem; margin-bottom: 20px; display: flex; align-items: center; gap: 10px;">
-                    💼 <?php echo __('İş Deneyimi', 'Work Experience'); ?>
+                <h3 class="timeline-group-title">
+                    <span class="timeline-icon-box">
+                        <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="7" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+                    </span>
+                    <span><?php echo __('İş Deneyimi', 'Work Experience'); ?></span>
                 </h3>
-                <div class="timeline-container" style="border-left: 2px solid var(--border-glass); padding-left: 20px; display: flex; flex-direction: column; gap: 20px;">
+                <div class="timeline-container">
                     <?php foreach ($timeline_exp as $item): ?>
-                    <div style="position: relative;">
-                        <div style="position: absolute; left: -26px; top: 0; width: 10px; height: 10px; background: var(--primary); border-radius: 50%; box-shadow: 0 0 10px var(--primary-glow);"></div>
-                        <?php 
-                        $translated_date = $item['date_range'];
-                        if ($lang === 'en') {
-                            $translated_date = str_ireplace(['Devam Ediyor', 'Günümüz', 'Şu An', 'Yatay Geçiş'], ['Present', 'Present', 'Present', 'Transfer'], $translated_date);
-                        }
+                        <?php
+                        $translated_date = translate_date_range((string)$item['date_range'], $lang);
                         ?>
-                        <div style="font-size: 0.85rem; color: var(--primary); font-weight: 600; margin-bottom: 5px;"><?php echo escape($translated_date); ?></div>
-                        <h4 style="font-size: 1.2rem; margin-bottom: 5px; color: var(--text-color);"><?php echo escape(($lang === 'en' && !empty($item['title_en'])) ? $item['title_en'] : $item['title']); ?></h4>
-                        <div style="font-size: 0.9rem; color: var(--text-muted); margin-bottom: 10px;"><?php echo escape(($lang === 'en' && !empty($item['institution_en'])) ? $item['institution_en'] : $item['institution']); ?></div>
-                        <p style="font-size: 0.95rem; color: var(--text-secondary); line-height: 1.5;">
-                            <?php echo escape(($lang === 'en' && !empty($item['description_en'])) ? $item['description_en'] : $item['description']); ?>
-                        </p>
-                    </div>
+                        <div class="timeline-entry">
+                            <span class="timeline-date"><?php echo escape($translated_date); ?></span>
+                            <h4><?php echo escape(($lang === 'en' && !empty($item['title_en'])) ? $item['title_en'] : $item['title']); ?></h4>
+                            <div class="timeline-institution"><?php echo escape(($lang === 'en' && !empty($item['institution_en'])) ? $item['institution_en'] : $item['institution']); ?></div>
+                            <?php $td = ($lang === 'en' && !empty($item['description_en'])) ? $item['description_en'] : $item['description']; ?>
+                            <?php if (!empty($td)): ?>
+                                <p class="timeline-desc"><?php echo escape($td); ?></p>
+                            <?php endif; ?>
+                        </div>
                     <?php endforeach; ?>
                 </div>
             </div>
@@ -292,26 +453,26 @@ $site_url = get_site_url();
 
             <?php if (count($timeline_edu) > 0): ?>
             <div>
-                <h3 style="color: var(--secondary); font-size: 1.5rem; margin-bottom: 20px; display: flex; align-items: center; gap: 10px;">
-                    🎓 <?php echo __('Eğitim', 'Education'); ?>
+                <h3 class="timeline-group-title">
+                    <span class="timeline-icon-box">
+                        <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+                    </span>
+                    <span><?php echo __('Eğitim', 'Education'); ?></span>
                 </h3>
-                <div class="timeline-container" style="border-left: 2px solid var(--border-glass); padding-left: 20px; display: flex; flex-direction: column; gap: 20px;">
+                <div class="timeline-container">
                     <?php foreach ($timeline_edu as $item): ?>
-                    <div style="position: relative;">
-                        <div style="position: absolute; left: -26px; top: 0; width: 10px; height: 10px; background: var(--secondary); border-radius: 50%; box-shadow: 0 0 10px var(--secondary-glow);"></div>
-                        <?php 
-                        $translated_date = $item['date_range'];
-                        if ($lang === 'en') {
-                            $translated_date = str_ireplace(['Devam Ediyor', 'Günümüz', 'Şu An', 'Yatay Geçiş'], ['Present', 'Present', 'Present', 'Transfer'], $translated_date);
-                        }
+                        <?php
+                        $translated_date = translate_date_range((string)$item['date_range'], $lang);
                         ?>
-                        <div style="font-size: 0.85rem; color: var(--secondary); font-weight: 600; margin-bottom: 5px;"><?php echo escape($translated_date); ?></div>
-                        <h4 style="font-size: 1.2rem; margin-bottom: 5px; color: var(--text-color);"><?php echo escape(($lang === 'en' && !empty($item['title_en'])) ? $item['title_en'] : $item['title']); ?></h4>
-                        <div style="font-size: 0.9rem; color: var(--text-muted); margin-bottom: 10px;"><?php echo escape(($lang === 'en' && !empty($item['institution_en'])) ? $item['institution_en'] : $item['institution']); ?></div>
-                        <p style="font-size: 0.95rem; color: var(--text-secondary); line-height: 1.5;">
-                            <?php echo escape(($lang === 'en' && !empty($item['description_en'])) ? $item['description_en'] : $item['description']); ?>
-                        </p>
-                    </div>
+                        <div class="timeline-entry edu">
+                            <span class="timeline-date"><?php echo escape($translated_date); ?></span>
+                            <h4><?php echo escape(($lang === 'en' && !empty($item['title_en'])) ? $item['title_en'] : $item['title']); ?></h4>
+                            <div class="timeline-institution"><?php echo escape(($lang === 'en' && !empty($item['institution_en'])) ? $item['institution_en'] : $item['institution']); ?></div>
+                            <?php $td = ($lang === 'en' && !empty($item['description_en'])) ? $item['description_en'] : $item['description']; ?>
+                            <?php if (!empty($td)): ?>
+                                <p class="timeline-desc"><?php echo escape($td); ?></p>
+                            <?php endif; ?>
+                        </div>
                     <?php endforeach; ?>
                 </div>
             </div>
@@ -320,126 +481,92 @@ $site_url = get_site_url();
     </section>
     <?php endif; ?>
 
-    <?php if (!empty($github_username)): ?>
-    <!-- GitHub Contributions Section -->
+    <!-- GitHub Contributions -->
+    <?php if ($github_username !== '' && ($gh_url = sanitize_url($settings['github_link'] ?? '')) !== ''): ?>
     <section id="github-katkilari">
-        <h2 class="section-title">GitHub <span><?php echo __('Katkılarım', 'Contributions'); ?></span></h2>
+        <div class="section-header">
+            <div class="section-kicker"><?php echo __('Açık Kaynak', 'Open Source'); ?></div>
+            <h2 class="section-title">GitHub <span><?php echo __('Katkılarım', 'Contributions'); ?></span></h2>
+        </div>
         <div class="github-card">
             <p class="github-intro"><?php echo __('Açık kaynak dünyasındaki güncel kodlama hareketliliğim:', 'My recent open source coding activity:'); ?></p>
             <div class="github-chart-container">
-                <img src="https://ghchart.rshah.org/<?php echo escape(ltrim($settings['theme_color'], '#')); ?>/<?php echo escape($github_username); ?>" alt="<?php echo escape($github_username); ?> GitHub Contributions" class="github-chart" loading="lazy" />
+                <img src="https://ghchart.rshah.org/<?php echo escape(ltrim($dark_primary, '#')); ?>/<?php echo escape($github_username); ?>" alt="<?php echo escape($github_username); ?> GitHub Contributions" class="github-chart" loading="lazy">
             </div>
-            <a href="<?php echo escape($settings['github_link']); ?>" target="_blank" class="btn btn-outline mt-2">
-                <?php echo __('GitHub Profilimi Ziyaret Et', 'Visit My GitHub Profile'); ?>
+            <a href="<?php echo escape($gh_url); ?>" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">
+                <span><?php echo __('GitHub Profilimi Ziyaret Et', 'Visit GitHub Profile'); ?></span>
+                <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7"/><path d="M7 7h10v10"/></svg>
             </a>
         </div>
     </section>
     <?php endif; ?>
 
-    <!-- Portfolio Section -->
-    <section id="portfoy">
-        <h2 class="section-title"><?php echo __('Son', 'Latest'); ?> <span><?php echo __('Projelerim', 'Projects'); ?></span></h2>
-        
-        <?php if (count($portfolio_items) === 0): ?>
-            <p class="empty-text"><?php echo __('Henüz portföy projesi eklenmemiş.', 'No portfolio projects added yet.'); ?></p>
-        <?php else: ?>
-            <?php if (count($project_categories) > 0): ?>
-                <div class="filter-tabs">
-                    <button class="filter-tab active" data-filter="all"><?php echo __('Tümü', 'All'); ?></button>
-                    <?php foreach ($project_categories as $cat): ?>
-                        <button class="filter-tab" data-filter="<?php echo escape(slugify($cat)); ?>"><?php echo escape($cat); ?></button>
-                    <?php endforeach; ?>
-                </div>
-            <?php endif; ?>
-
-            <div class="portfolio-grid">
-                <?php foreach ($portfolio_items as $item): ?>
-                    <div class="portfolio-card" data-category="<?php echo !empty($item['category']) ? escape(slugify($item['category'])) : ''; ?>">
-                        <div class="portfolio-img-wrapper">
-                            <?php if (!empty($item['image_path']) && file_exists('uploads/' . $item['image_path'])): ?>
-                                <img src="uploads/<?php echo escape($item['image_path']); ?>" alt="<?php echo escape($item['title']); ?>" class="portfolio-img" loading="lazy">
-                            <?php else: ?>
-                                <div class="portfolio-placeholder-img">
-                                    <span><?php echo escape(mb_strtoupper(mb_substr($item['title'], 0, 1))); ?></span>
-                                </div>
-                            <?php endif; ?>
-                        </div>
-                        <div class="portfolio-info-body">
-                            <h3 class="portfolio-card-title"><?php echo escape($item['title']); ?></h3>
-                            <p class="portfolio-card-desc"><?php echo nl2br(escape(($lang === 'en' && !empty($item['description_en'])) ? $item['description_en'] : $item['description'])); ?></p>
-                            
-                            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:auto;">
-                                <a href="project.php?slug=<?php echo escape($item['slug']); ?>" class="portfolio-card-link">
-                                    <?php echo __('Detayları Gör', 'View Details'); ?> <span>→</span>
-                                </a>
-                                <?php if (!empty($item['project_link'])): ?>
-                                    <a href="<?php echo escape($item['project_link']); ?>" target="_blank" class="portfolio-card-link" style="color:var(--secondary); font-size:0.85rem;">
-                                        GitHub <span>↗</span>
-                                    </a>
-                                <?php endif; ?>
-                            </div>
-                        </div>
-                    </div>
-                <?php endforeach; ?>
-            </div>
-        <?php endif; ?>
-    </section>
-
-    <!-- Certificates Section -->
+    <!-- Certificates -->
     <?php if (count($certificates) > 0): ?>
     <section id="sertifikalar">
-        <h2 class="section-title"><?php echo __('Sertifikalar', 'Certificates'); ?> <span><?php echo __('& Başarılar', '& Achievements'); ?></span></h2>
-        <div class="grid grid-3" style="gap: 20px; margin-top: 30px;">
+        <div class="section-header">
+            <div class="section-kicker"><?php echo __('Doğrulamalar', 'Credentials'); ?></div>
+            <h2 class="section-title"><?php echo __('Sertifikalar', 'Certificates'); ?> <span><?php echo __('& Başarılar', '& Achievements'); ?></span></h2>
+        </div>
+        <div class="grid grid-3">
             <?php foreach ($certificates as $cert): ?>
-            <div class="card" style="padding: 20px; border-radius: 12px; background: rgba(255,255,255,0.02); border: 1px solid var(--border-glass); transition: transform 0.3s ease;">
-                <div style="display: flex; align-items: flex-start; gap: 15px;">
-                    <?php if (!empty($cert['image_path'])): ?>
-                        <img src="uploads/<?php echo escape($cert['image_path']); ?>" alt="<?php echo escape($cert['title']); ?>" style="width: 60px; height: 60px; object-fit: cover; border-radius: 8px;" loading="lazy">
+                <?php $cert_link = sanitize_url($cert['link'] ?? ''); ?>
+                <div class="cert-card">
+                    <?php if (!empty($cert['image_path']) && file_exists('uploads/' . $cert['image_path'])): ?>
+                        <img src="uploads/<?php echo escape($cert['image_path']); ?>" alt="<?php echo escape($cert['title']); ?>" class="cert-thumb" loading="lazy">
                     <?php else: ?>
-                        <div style="width: 60px; height: 60px; background: var(--primary-glow); color: var(--primary); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 1.5rem;">🏆</div>
+                        <div class="cert-icon-fallback">
+                            <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg>
+                        </div>
                     <?php endif; ?>
-                    <div>
-                        <h4 style="font-size: 1.1rem; margin-bottom: 5px; color: var(--text-color);"><?php echo escape(($lang === 'en' && !empty($cert['title_en'])) ? $cert['title_en'] : $cert['title']); ?></h4>
-                        <div style="font-size: 0.9rem; color: var(--primary); margin-bottom: 5px;"><?php echo escape($cert['issuer']); ?></div>
-                        <div style="font-size: 0.85rem; color: var(--text-muted);"><?php echo escape($cert['date_issued']); ?></div>
-                        <?php if (!empty($cert['link'])): ?>
-                            <a href="<?php echo escape($cert['link']); ?>" target="_blank" style="display: inline-block; margin-top: 10px; font-size: 0.85rem; color: var(--secondary); text-decoration: none;">
-                                <?php echo __('Sertifikayı Görüntüle', 'View Certificate'); ?> ↗
+                    <div style="min-width: 0;">
+                        <h4 style="font-size: 0.98rem; margin-bottom: 4px; color: var(--text-primary);"><?php echo escape(($lang === 'en' && !empty($cert['title_en'])) ? $cert['title_en'] : $cert['title']); ?></h4>
+                        <div style="font-size: 0.84rem; color: var(--primary); font-weight: 500;"><?php echo escape($cert['issuer']); ?></div>
+                        <div style="font-family: var(--font-mono); font-size: 0.76rem; color: var(--text-muted); margin-top: 2px;"><?php echo escape(translate_date_range((string)$cert['date_issued'], $lang)); ?></div>
+                        <?php if ($cert_link !== ''): ?>
+                            <a href="<?php echo escape($cert_link); ?>" target="_blank" rel="noopener noreferrer" class="portfolio-card-link" style="margin-top: 8px; font-size: 0.8rem;">
+                                <span><?php echo __('Doğrula', 'Verify'); ?></span>
+                                <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7"/><path d="M7 7h10v10"/></svg>
                             </a>
                         <?php endif; ?>
                     </div>
                 </div>
-            </div>
             <?php endforeach; ?>
         </div>
     </section>
     <?php endif; ?>
 
-    <!-- Blog Section -->
+    <!-- Blog -->
     <?php if (count($blog_posts) > 0): ?>
     <section id="blog">
-        <h2 class="section-title"><?php echo __('Son', 'Latest'); ?> <span><?php echo __('Yazılar', 'Posts'); ?></span></h2>
-        <div class="grid grid-3" style="gap: 30px; margin-top: 30px;">
+        <div class="section-header">
+            <div class="section-kicker"><?php echo __('Notlar & Yazılar', 'Articles'); ?></div>
+            <h2 class="section-title"><?php echo __('Son', 'Latest'); ?> <span><?php echo __('Yazılar', 'Posts'); ?></span></h2>
+        </div>
+        <div class="grid grid-3">
             <?php foreach ($blog_posts as $post): ?>
-            <div class="card" style="padding: 0; overflow: hidden; border-radius: 12px; background: rgba(255,255,255,0.02); border: 1px solid var(--border-glass); transition: transform 0.3s ease;">
-                <?php if (!empty($post['image_path'])): ?>
-                    <img src="uploads/<?php echo escape($post['image_path']); ?>" alt="<?php echo escape($post['title']); ?>" style="width: 100%; height: 150px; object-fit: cover;" loading="lazy">
-                <?php else: ?>
-                    <div style="width: 100%; height: 150px; background: var(--primary-glow); display: flex; align-items: center; justify-content: center; font-size: 2rem;">📝</div>
-                <?php endif; ?>
-                <div style="padding: 20px;">
-                    <div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 10px;"><?php echo date('d.m.Y', strtotime($post['date_added'])); ?></div>
-                    <h4 style="font-size: 1.2rem; margin-bottom: 10px; color: var(--text-color);">
-                        <a href="blog.php?slug=<?php echo escape($post['slug']); ?>" style="color: inherit; text-decoration: none;"><?php echo escape(($lang === 'en' && !empty($post['title_en'])) ? $post['title_en'] : $post['title']); ?></a>
-                    </h4>
-                    <p style="font-size: 0.95rem; color: var(--text-secondary); margin-bottom: 15px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;">
-                        <?php echo escape(mb_strimwidth(strip_tags(($lang === 'en' && !empty($post['content_en'])) ? $post['content_en'] : $post['content']), 0, 150, '...')); ?>
-                    </p>
-                    <a href="blog.php?slug=<?php echo escape($post['slug']); ?>" style="color: var(--primary); font-size: 0.9rem; font-weight: 500; text-decoration: none;">
-                        <?php echo __('Devamını Oku', 'Read More'); ?> →
-                    </a>
-                </div>
-            </div>
+                <article class="blog-card">
+                    <?php if (!empty($post['image_path']) && file_exists('uploads/' . $post['image_path'])): ?>
+                        <img src="uploads/<?php echo escape($post['image_path']); ?>" alt="<?php echo escape($post['title']); ?>" class="blog-card-cover" loading="lazy">
+                    <?php else: ?>
+                        <div class="blog-card-cover-placeholder">
+                            <svg style="width:32px;height:32px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                        </div>
+                    <?php endif; ?>
+                    <div class="blog-card-body">
+                        <div class="blog-card-date"><?php echo date('d.m.Y', strtotime((string)$post['date_added'])); ?></div>
+                        <h3 class="blog-card-title">
+                            <a href="blog/<?php echo escape(urlencode((string)$post['slug'])); ?>"><?php echo escape(($lang === 'en' && !empty($post['title_en'])) ? $post['title_en'] : $post['title']); ?></a>
+                        </h3>
+                        <p class="blog-card-excerpt">
+                            <?php echo escape(mb_strimwidth(strip_tags(($lang === 'en' && !empty($post['content_en'])) ? $post['content_en'] : $post['content']), 0, 140, '...')); ?>
+                        </p>
+                        <a href="blog/<?php echo escape(urlencode((string)$post['slug'])); ?>" class="portfolio-card-link">
+                            <span><?php echo __('Devamını Oku', 'Read More'); ?></span>
+                            <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+                        </a>
+                    </div>
+                </article>
             <?php endforeach; ?>
         </div>
     </section>
@@ -447,76 +574,86 @@ $site_url = get_site_url();
 
     <!-- Contact Section -->
     <section id="iletisim">
-        <h2 class="section-title"><?php echo __('İletişime', 'Get In'); ?> <span><?php echo __('Geç', 'Touch'); ?></span></h2>
-        <div class="contact-container">
-            <p class="contact-text"><?php echo __('Yeni projeler, iş birlikleri veya sadece sohbet etmek için bana ulaşın.', 'Reach out to me for new projects, collaborations, or just to chat.'); ?></p>
-            
+        <div class="section-header">
+            <div class="section-kicker"><?php echo __('Bağlantı Kur', 'Connect'); ?></div>
+            <h2 class="section-title"><?php echo __('İletişime', 'Get In'); ?> <span><?php echo __('Geç', 'Touch'); ?></span></h2>
+        </div>
+
+        <div class="contact-shell">
+            <div class="contact-info-col">
+                <h3><?php echo __('Birlikte bir şeyler inşa edelim', 'Let us build something together'); ?></h3>
+                <p class="contact-text"><?php echo __('Yeni projeler, iş birlikleri veya teknik sohbetler için formu doldurabilir ya da doğrudan e-posta gönderebilirsiniz.', 'Reach out using the form or direct email for new projects, collaborations, or technical discussions.'); ?></p>
+
+                <?php if (!empty($settings['email'])): ?>
+                    <div class="contact-email-box">
+                        <a href="mailto:<?php echo escape($settings['email']); ?>" class="contact-email"><?php echo escape($settings['email']); ?></a>
+                        <button type="button" id="copy-email-btn" class="copy-btn" data-email="<?php echo escape($settings['email']); ?>" title="<?php echo __('Kopyala', 'Copy'); ?>" aria-label="<?php echo __('E-postayı kopyala', 'Copy email'); ?>">
+                            <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                        </button>
+                    </div>
+                <?php endif; ?>
+
+                <div class="social-links">
+                    <?php if (($gh = sanitize_url($settings['github_link'] ?? '')) !== ''): ?>
+                        <a href="<?php echo escape($gh); ?>" target="_blank" rel="noopener noreferrer" class="social-icon" aria-label="GitHub">
+                            <svg class="icon-svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.477 2 2 6.477 2 12c0 4.42 2.867 8.167 6.839 9.49.5.092.682-.217.682-.482 0-.237-.008-.866-.013-1.7-2.782.603-3.369-1.34-3.369-1.34-.454-1.156-1.11-1.464-1.11-1.464-.908-.62.069-.608.069-.608 1.003.07 1.531 1.03 1.531 1.03.892 1.529 2.341 1.087 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.11-4.555-4.943 0-1.091.39-1.984 1.029-2.683-.103-.253-.446-1.27.098-2.647 0 0 .84-.269 2.75 1.025A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.294 2.747-1.025 2.747-1.025.546 1.377.203 2.394.1 2.647.64.699 1.028 1.592 1.028 2.683 0 3.842-2.339 4.687-4.566 4.935.359.309.678.919.678 1.852 0 1.336-.012 2.415-.012 2.743 0 .267.18.579.688.481C19.137 20.164 22 16.418 22 12c0-5.523-4.477-10-10-10z"/></svg>
+                        </a>
+                    <?php endif; ?>
+                    <?php if (($li = sanitize_url($settings['linkedin_link'] ?? '')) !== ''): ?>
+                        <a href="<?php echo escape($li); ?>" target="_blank" rel="noopener noreferrer" class="social-icon" aria-label="LinkedIn">
+                            <svg class="icon-svg" viewBox="0 0 24 24" fill="currentColor"><path d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.779-1.75-1.75s.784-1.75 1.75-1.75 1.75.779 1.75 1.75-.784 1.75-1.75 1.75zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z"/></svg>
+                        </a>
+                    <?php endif; ?>
+                    <?php if (($ig = sanitize_url($settings['instagram_link'] ?? '')) !== ''): ?>
+                        <a href="<?php echo escape($ig); ?>" target="_blank" rel="noopener noreferrer" class="social-icon" aria-label="Instagram">
+                            <svg class="icon-svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zM12 0C8.741 0 8.333.014 7.053.072 2.695.272.273 2.69.073 7.051.014 8.333 0 8.741 0 12c0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98C15.668.014 15.259 0 12 0zm0 5.838a6.162 6.162 0 100 12.324 6.162 6.162 0 000-12.324zM12 16a4 4 0 110-8 4 4 0 010 8zm6.406-11.845a1.44 1.44 0 100 2.881 1.44 1.44 0 000-2.881z"/></svg>
+                        </a>
+                    <?php endif; ?>
+                </div>
+            </div>
+
             <form id="contact-form" class="contact-form">
                 <input type="hidden" name="csrf_token" value="<?php echo escape(generate_csrf_token()); ?>">
+                <input type="hidden" name="form_ts" value="<?php echo escape($form_time['ts']); ?>">
+                <input type="hidden" name="form_sig" value="<?php echo escape($form_time['sig']); ?>">
                 <div style="display:none;" aria-hidden="true">
                     <input type="text" name="website_url" tabindex="-1" autocomplete="off">
                 </div>
                 <div class="form-group">
-                    <input type="text" id="contact-name" name="name" placeholder="<?php echo __('Adınız Soyadınız', 'Your Name'); ?>" required maxlength="100">
+                    <label for="contact-name"><?php echo __('Adınız Soyadınız', 'Your Name'); ?></label>
+                    <input type="text" id="contact-name" name="name" placeholder="<?php echo __('Örn: Ahmet Yılmaz', 'e.g. Alex Morgan'); ?>" required maxlength="100">
                 </div>
                 <div class="form-group">
-                    <input type="email" id="contact-email" name="email" placeholder="<?php echo __('E-posta Adresiniz', 'Your Email'); ?>" required maxlength="150">
+                    <label for="contact-email"><?php echo __('E-posta Adresiniz', 'Your Email'); ?></label>
+                    <input type="email" id="contact-email" name="email" placeholder="ornek@domain.com" required maxlength="150">
                 </div>
                 <div class="form-group">
-                    <textarea id="contact-message" name="message" rows="5" placeholder="<?php echo __('Mesajınız...', 'Your Message...'); ?>" required maxlength="5000"></textarea>
+                    <label for="contact-message"><?php echo __('Mesajınız', 'Your Message'); ?></label>
+                    <textarea id="contact-message" name="message" rows="4" placeholder="<?php echo __('Projeniz veya mesajınız hakkında kısa bilgi...', 'Tell me briefly about your project or message...'); ?>" required maxlength="5000"></textarea>
                 </div>
-                <button type="submit" class="btn btn-primary" id="contact-submit" style="width: 100%; justify-content: center;">
-                    <?php echo __('Gönder', 'Send Message'); ?>
+                <button type="submit" class="btn btn-primary" id="contact-submit" style="width: 100%;">
+                    <?php echo __('Mesaj Gönder', 'Send Message'); ?>
                 </button>
-                <div id="contact-status" style="margin-top: 15px; font-size: 0.9rem; text-align: center; display: none;"></div>
+                <div id="contact-status" class="contact-status-msg"></div>
             </form>
-
-            <div style="margin: 30px 0; border-top: 1px solid var(--border-glass);"></div>
-            
-            <a href="mailto:<?php echo escape($settings['email']); ?>" class="contact-email">
-                <?php echo escape($settings['email']); ?>
-            </a>
-            
-            <div class="social-links">
-                <?php if (!empty($settings['github_link'])): ?>
-                    <a href="<?php echo escape(sanitize_url($settings['github_link'])); ?>" target="_blank" rel="noopener noreferrer" class="social-icon" title="GitHub" aria-label="GitHub">
-                        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
-                            <path d="M12 2C6.477 2 2 6.477 2 12c0 4.42 2.867 8.167 6.839 9.49.5.092.682-.217.682-.482 0-.237-.008-.866-.013-1.7-2.782.603-3.369-1.34-3.369-1.34-.454-1.156-1.11-1.464-1.11-1.464-.908-.62.069-.608.069-.608 1.003.07 1.531 1.03 1.531 1.03.892 1.529 2.341 1.087 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.11-4.555-4.943 0-1.091.39-1.984 1.029-2.683-.103-.253-.446-1.27.098-2.647 0 0 .84-.269 2.75 1.025A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.294 2.747-1.025 2.747-1.025.546 1.377.203 2.394.1 2.647.64.699 1.028 1.592 1.028 2.683 0 3.842-2.339 4.687-4.566 4.935.359.309.678.919.678 1.852 0 1.336-.012 2.415-.012 2.743 0 .267.18.579.688.481C19.137 20.164 22 16.418 22 12c0-5.523-4.477-10-10-10z"/>
-                        </svg>
-                    </a>
-                <?php endif; ?>
-                <?php if (!empty($settings['linkedin_link'])): ?>
-                    <a href="<?php echo escape(sanitize_url($settings['linkedin_link'])); ?>" target="_blank" rel="noopener noreferrer" class="social-icon" title="LinkedIn" aria-label="LinkedIn">
-                        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
-                            <path d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.779-1.75-1.75s.784-1.75 1.75-1.75 1.75.779 1.75 1.75-.784 1.75-1.75 1.75zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z"/>
-                        </svg>
-                    </a>
-                <?php endif; ?>
-                <?php if (!empty($settings['instagram_link'])): ?>
-                    <a href="<?php echo escape(sanitize_url($settings['instagram_link'])); ?>" target="_blank" rel="noopener noreferrer" class="social-icon" title="Instagram" aria-label="Instagram">
-                        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
-                            <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zM12 0C8.741 0 8.333.014 7.053.072 2.695.272.273 2.69.073 7.051.014 8.333 0 8.741 0 12c0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98C15.668.014 15.259 0 12 0zm0 5.838a6.162 6.162 0 100 12.324 6.162 6.162 0 000-12.324zM12 16a4 4 0 110-8 4 4 0 010 8zm6.406-11.845a1.44 1.44 0 100 2.881 1.44 1.44 0 000-2.881z"/>
-                        </svg>
-                    </a>
-                <?php endif; ?>
-            </div>
         </div>
     </section>
 
-    <!-- Footer -->
     <footer>
-        <p>
-            <a href="https://github.com/Eminbalci/kisiselsite" target="_blank" rel="noopener noreferrer" style="color: inherit; text-decoration: none; cursor: pointer; transition: color 0.3s;" onmouseover="this.style.color='var(--primary)'" onmouseout="this.style.color='inherit'">
-                &copy; <?php echo date('Y'); ?> <?php echo escape($settings['admin_name']); ?>. <?php echo __('Tüm Hakları Saklıdır.', 'All Rights Reserved.'); ?>
-            </a>
-            <span style="margin: 0 10px; opacity: 0.5;">|</span>
-            <a href="<?php echo escape($site_url); ?>/privacy.html" style="color: inherit; text-decoration: underline; text-underline-offset: 3px; transition: color 0.3s;" onmouseover="this.style.color='var(--primary)'" onmouseout="this.style.color='inherit'">
-                <?php echo __('Gizlilik Politikası', 'Privacy Policy'); ?>
-            </a>
-        </p>
+        <div class="footer-inner">
+            <p>
+                <a href="https://github.com/Eminbalci/kisiselsite" target="_blank" rel="noopener noreferrer">
+                    &copy; <?php echo date('Y'); ?> <?php echo escape($admin_name); ?>. <?php echo __('Tüm Hakları Saklıdır.', 'All Rights Reserved.'); ?>
+                </a>
+            </p>
+            <div class="footer-links">
+                <a href="<?php echo escape($site_url); ?>/privacy.html"><?php echo __('Gizlilik Politikası', 'Privacy Policy'); ?></a>
+                <a href="<?php echo escape($site_url); ?>/llms.txt">llms.txt</a>
+                <a href="<?php echo escape($site_url); ?>/sitemap.xml">sitemap.xml</a>
+            </div>
+        </div>
     </footer>
 
-    <!-- JavaScript File -->
-    <script src="<?php echo escape($site_url); ?>/app.js"></script>
+    <script src="<?php echo escape($site_url); ?>/app.js?v=<?php echo (int)@filemtime(__DIR__ . '/app.js'); ?>"></script>
 </body>
 </html>

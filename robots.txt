@@ -1,10 +1,78 @@
+# Robots configuration
 User-agent: *
 Allow: /
+Allow: /llms.txt
+Allow: /llms-full.txt
 Allow: /privacy.html
 Allow: /privacy
+Allow: /proje/
+Allow: /blog/
+Allow: /cv.php
+Allow: /.well-known/security.txt
 Disallow: /admin/
 Disallow: /includes/
 Disallow: /data/
+Disallow: /api/
+Disallow: /docs/
+Disallow: /*.db$
+Disallow: /*.sqlite$
+Disallow: /*.sqlite3$
+Disallow: /*.ini$
+Disallow: /*.sql$
+Disallow: /*.log$
 
-# Sitemap Location
-Sitemap: sitemap.xml
+# AI / LLM Crawlers (guided via llms.txt)
+User-agent: GPTBot
+Allow: /
+Allow: /llms.txt
+Allow: /llms-full.txt
+Disallow: /admin/
+Disallow: /includes/
+Disallow: /data/
+Disallow: /api/
+Disallow: /docs/
+
+User-agent: ClaudeBot
+Allow: /
+Allow: /llms.txt
+Allow: /llms-full.txt
+Disallow: /admin/
+Disallow: /includes/
+Disallow: /data/
+Disallow: /api/
+Disallow: /docs/
+
+User-agent: PerplexityBot
+Allow: /
+Allow: /llms.txt
+Allow: /llms-full.txt
+Disallow: /admin/
+Disallow: /includes/
+Disallow: /data/
+Disallow: /api/
+Disallow: /docs/
+
+User-agent: Google-Extended
+Allow: /
+Allow: /llms.txt
+Allow: /llms-full.txt
+Disallow: /admin/
+Disallow: /includes/
+Disallow: /data/
+Disallow: /api/
+Disallow: /docs/
+
+# Known vulnerability scanners / aggressive scrapers
+User-agent: sqlmap
+Disallow: /
+
+User-agent: Nikto
+Disallow: /
+
+User-agent: MJ12bot
+Disallow: /
+
+# Sitemap & LLM Index
+Sitemap: https://muhammeteminbalcioglu.com/sitemap.xml
+# LLMs: https://muhammeteminbalcioglu.com/llms.txt
+# LLMs-Full: https://muhammeteminbalcioglu.com/llms-full.txt

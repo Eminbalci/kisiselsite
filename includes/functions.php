@@ -8,6 +8,8 @@ if (basename($_SERVER['PHP_SELF']) === basename(__FILE__)) {
 }
 
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/security.php';
+require_once __DIR__ . '/llms_generator.php';
 
 /**
  * Safely generate normalized site base URL, preventing Host Header injection
@@ -70,48 +72,128 @@ function get_setting_lang(array $settings, string $key): string {
 }
 
 /**
- * Auto translate using Google Translate Free API with verified TLS
+ * Translate Turkish academic/date range strings into English reliably without requiring API calls.
+ */
+function translate_date_range(string $date_str, string $lang): string {
+    if ($lang !== 'en' || trim($date_str) === '') {
+        return $date_str;
+    }
+
+    $replacements = [
+        'Eğitim Yılı' => 'Academic Year',
+        'Egitim Yili' => 'Academic Year',
+        'Öğretim Yılı' => 'Academic Year',
+        'Ogretim Yili' => 'Academic Year',
+        'Güz Dönemi' => 'Fall Semester',
+        'Guz Donemi' => 'Fall Semester',
+        'Bahar Dönemi' => 'Spring Semester',
+        'Bahar Donemi' => 'Spring Semester',
+        'Yaz Dönemi' => 'Summer Term',
+        'Yaz Donemi' => 'Summer Term',
+        'Dönemi' => 'Semester',
+        'Donemi' => 'Semester',
+        'Dönem' => 'Semester',
+        'Devam Ediyor' => 'Present',
+        'Devam ediyor' => 'Present',
+        'Günümüz' => 'Present',
+        'Gunumuz' => 'Present',
+        'Şu An' => 'Present',
+        'Su An' => 'Present',
+        'Yatay Geçiş' => 'Transfer',
+        'Yatay Gecis' => 'Transfer',
+        'Ocak' => 'January',
+        'Şubat' => 'February',
+        'Mart' => 'March',
+        'Nisan' => 'April',
+        'Mayıs' => 'May',
+        'Haziran' => 'June',
+        'Temmuz' => 'July',
+        'Ağustos' => 'August',
+        'Eylül' => 'September',
+        'Ekim' => 'October',
+        'Kasım' => 'November',
+        'Aralık' => 'December',
+    ];
+
+    return str_ireplace(array_keys($replacements), array_values($replacements), $date_str);
+}
+
+/**
+ * Translate common Turkish category names into English when no DB override is defined.
+ */
+function translate_category_label(string $category, string $lang): string {
+    if ($lang !== 'en' || trim($category) === '') {
+        return $category;
+    }
+    $key = mb_strtolower(trim($category), 'UTF-8');
+    $map = [
+        'mobil' => 'Mobile',
+        'web' => 'Web',
+        'masaüstü' => 'Desktop',
+        'masaustu' => 'Desktop',
+        'oyun' => 'Game',
+        'yapay zeka' => 'AI',
+        'veri tabanı' => 'Database',
+        'veri tabani' => 'Database',
+        'veritabanı' => 'Database',
+        'dil' => 'Languages',
+        'diller' => 'Languages',
+        '3d modelleme' => '3D Modeling',
+        'donanım' => 'Hardware',
+        'donanim' => 'Hardware',
+        'tasarım' => 'Design',
+        'tasarim' => 'Design',
+        'diğer' => 'Other',
+        'diger' => 'Other',
+        'diğer araçlar' => 'Other Tools',
+        'ui/ux tasarım' => 'UI/UX Design',
+    ];
+    return $map[$key] ?? $category;
+}
+
+/**
+ * Auto translate using Google Translate Free API with MyMemory fallback and error logging.
  */
 function auto_translate(string $text, string $source = 'tr', string $target = 'en'): string {
     $trimmed = trim($text);
     if ($trimmed === '') {
         return '';
     }
-    
-    $url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=" . urlencode($source) . "&tl=" . urlencode($target) . "&dt=t&q=" . urlencode($trimmed);
-    $response = false;
-    
-    // First try cURL if available
-    if (function_exists('curl_init')) {
-        $ch = curl_init();
-        curl_setopt($ch, CURLOPT_URL, $url);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
-        curl_setopt($ch, CURLOPT_TIMEOUT, 10);
-        $exec_result = curl_exec($ch);
-        if ($exec_result !== false) {
-            $response = (string)$exec_result;
+
+    $http_get = static function (string $url): string {
+        if (function_exists('curl_init')) {
+            $ch = curl_init();
+            curl_setopt($ch, CURLOPT_URL, $url);
+            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+            curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+            curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
+            curl_setopt($ch, CURLOPT_TIMEOUT, 10);
+            curl_setopt($ch, CURLOPT_USERAGENT, 'Mozilla/5.0');
+            $res = curl_exec($ch);
+            if ($res === false) {
+                error_log('auto_translate cURL error: ' . curl_error($ch));
+                curl_close($ch);
+                return '';
+            }
+            $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+            return ($code >= 200 && $code < 300) ? (string)$res : '';
         }
-        curl_close($ch);
-    } elseif (ini_get('allow_url_fopen')) {
-        $ctx = stream_context_create([
-            'http' => [
-                'timeout' => 10,
-                'header' => "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64)\r\n"
-            ],
-            'ssl' => [
-                'verify_peer' => true,
-                'verify_peer_name' => true
-            ]
-        ]);
-        $stream_result = @file_get_contents($url, false, $ctx);
-        if ($stream_result !== false) {
-            $response = $stream_result;
+        if (ini_get('allow_url_fopen')) {
+            $ctx = stream_context_create([
+                'http' => ['timeout' => 10, 'header' => "User-Agent: Mozilla/5.0\r\n"],
+                'ssl' => ['verify_peer' => true, 'verify_peer_name' => true],
+            ]);
+            $res = @file_get_contents($url, false, $ctx);
+            return $res === false ? '' : $res;
         }
-    }
-    
-    if (is_string($response) && $response !== '') {
+        return '';
+    };
+
+    // Primary: Google Translate single endpoint
+    $google_url = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=' . urlencode($source) . '&tl=' . urlencode($target) . '&dt=t&q=' . urlencode($trimmed);
+    $response = $http_get($google_url);
+    if ($response !== '') {
         $json = json_decode($response, true);
         if (isset($json[0]) && is_array($json[0])) {
             $translated = '';
@@ -120,10 +202,77 @@ function auto_translate(string $text, string $source = 'tr', string $target = 'e
                     $translated .= $segment[0];
                 }
             }
-            return $translated;
+            if (trim($translated) !== '') {
+                return trim($translated);
+            }
         }
     }
+
+    // Fallback: MyMemory API
+    $mymemory_url = 'https://api.mymemory.translated.net/get?q=' . urlencode(mb_substr($trimmed, 0, 500)) . '&langpair=' . urlencode($source . '|' . $target);
+    $mm_response = $http_get($mymemory_url);
+    if ($mm_response !== '') {
+        $mm_json = json_decode($mm_response, true);
+        $mm_text = trim((string)($mm_json['responseData']['translatedText'] ?? ''));
+        if ($mm_text !== '' && stripos($mm_text, 'MYMEMORY WARNING') === false) {
+            return $mm_text;
+        }
+    }
+
     return '';
+}
+
+/**
+ * Automatically translate any empty *_en columns across content tables.
+ *
+ * @return array{updated: int, failed: int}
+ */
+function sync_missing_translations(PDO $pdo): array {
+    $updated = 0;
+    $failed = 0;
+
+    $specs = [
+        ['table' => 'timeline', 'pairs' => [['title', 'title_en'], ['institution', 'institution_en'], ['description', 'description_en']]],
+        ['table' => 'portfolio', 'pairs' => [['title', 'title_en'], ['description', 'description_en'], ['content', 'content_en']]],
+        ['table' => 'blog', 'pairs' => [['title', 'title_en'], ['content', 'content_en']]],
+        ['table' => 'skills', 'pairs' => [['name', 'name_en']]],
+        ['table' => 'skill_categories', 'pairs' => [['name', 'name_en']]],
+        ['table' => 'certificates', 'pairs' => [['title', 'title_en']]],
+        ['table' => '`references`', 'pairs' => [['title', 'title_en']]],
+    ];
+
+    foreach ($specs as $spec) {
+        try {
+            $rows = $pdo->query('SELECT * FROM ' . $spec['table'])->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($rows as $row) {
+                $sets = [];
+                $params = ['id' => $row['id']];
+                foreach ($spec['pairs'] as [$src, $dst]) {
+                    $src_val = trim((string)($row[$src] ?? ''));
+                    $dst_val = trim((string)($row[$dst] ?? ''));
+                    if ($src_val !== '' && $dst_val === '') {
+                        $tr = auto_translate($src_val, 'tr', 'en');
+                        if ($tr !== '') {
+                            $sets[] = "`{$dst}` = :{$dst}";
+                            $params[$dst] = $tr;
+                            $updated++;
+                        } else {
+                            $failed++;
+                        }
+                    }
+                }
+                if (!empty($sets)) {
+                    $sql = 'UPDATE ' . $spec['table'] . ' SET ' . implode(', ', $sets) . ' WHERE id = :id';
+                    $stmt = $pdo->prepare($sql);
+                    $stmt->execute($params);
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('sync_missing_translations error on ' . $spec['table'] . ': ' . $e->getMessage());
+        }
+    }
+
+    return ['updated' => $updated, 'failed' => $failed];
 }
 
 /**
@@ -370,7 +519,7 @@ function handle_file_upload(array $file, string $target_dir = '../uploads/'): st
         'pdf', 'zip', 'rar', '7z', 'tar', 'gz', 
         'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 
         'txt', 'csv', 'apk', 'exe', 'dmg', 'deb', 'rpm',
-        'jpg', 'jpeg', 'png', 'webp', 'mp4', 'mp3'
+        'jpg', 'jpeg', 'png', 'webp', 'ico', 'mp4', 'mp3'
     ];
     
     // Prohibited dangerous script / web extensions
@@ -407,37 +556,87 @@ function handle_file_upload(array $file, string $target_dir = '../uploads/'): st
  * @throws Exception
  */
 function handle_favicon_upload(array $file, string $target_dir = '../uploads/'): string {
-    if (!isset($file['error']) || $file['error'] !== UPLOAD_ERR_OK) {
-        throw new Exception("Favicon yüklenirken hata oluştu.");
+    $err_code = (int)($file['error'] ?? UPLOAD_ERR_NO_FILE);
+    if ($err_code !== UPLOAD_ERR_OK) {
+        $messages = [
+            UPLOAD_ERR_INI_SIZE   => 'Favicon dosyası sunucu yükleme limitini aşıyor.',
+            UPLOAD_ERR_FORM_SIZE  => 'Favicon dosyası form limitini aşıyor.',
+            UPLOAD_ERR_PARTIAL    => 'Favicon dosyası kısmen yüklendi. Lütfen tekrar deneyin.',
+            UPLOAD_ERR_NO_FILE    => 'Lütfen bir favicon dosyası seçin.',
+            UPLOAD_ERR_NO_TMP_DIR => 'Sunucuda geçici yükleme klasörü bulunamadı.',
+            UPLOAD_ERR_CANT_WRITE => 'Favicon dosyası diske yazılamadı.',
+            UPLOAD_ERR_EXTENSION  => 'Dosya yüklemesi bir PHP eklentisi tarafından engellendi.',
+        ];
+        throw new Exception($messages[$err_code] ?? 'Favicon yüklenirken hata oluştu.');
     }
 
-    if (!isset($file['tmp_name']) || !is_uploaded_file((string)$file['tmp_name'])) {
-        throw new Exception("Geçersiz dosya yükleme isteği.");
+    $tmp_path = (string)($file['tmp_name'] ?? '');
+    if ($tmp_path === '' || !is_uploaded_file($tmp_path)) {
+        throw new Exception('Geçersiz dosya yükleme isteği.');
     }
-    
+
+    $file_size = (int)($file['size'] ?? @filesize($tmp_path));
+    if ($file_size <= 0 || $file_size > 5 * 1024 * 1024) {
+        throw new Exception('Favicon dosyası boş olamaz ve en fazla 5 MB olabilir.');
+    }
+
+    $original_ext = strtolower((string)pathinfo((string)($file['name'] ?? ''), PATHINFO_EXTENSION));
+    if ($original_ext === 'svg' || $original_ext === 'svgz') {
+        throw new Exception('SVG dosyaları güvenlik nedeniyle favicon olarak kullanılamaz. Lütfen ICO, PNG, JPG veya WEBP yükleyin.');
+    }
+
     $allowed_mimes = [
-        'image/x-icon'             => 'ico',
-        'image/vnd.microsoft.icon' => 'ico',
-        'image/png'                => 'png',
-        'image/jpeg'               => 'jpg',
-        'image/webp'               => 'webp'
+        'image/x-icon'              => 'ico',
+        'image/vnd.microsoft.icon'  => 'ico',
+        'image/ico'                 => 'ico',
+        'image/icon'                => 'ico',
+        'image/x-ico'               => 'ico',
+        'text/ico'                  => 'ico',
+        'application/ico'           => 'ico',
+        'image/png'                 => 'png',
+        'image/jpeg'                => 'jpg',
+        'image/webp'                => 'webp',
     ];
-    
-    $finfo = new finfo(FILEINFO_MIME_TYPE);
-    $mime = (string)$finfo->file((string)$file['tmp_name']);
-    $original_ext = strtolower(pathinfo((string)$file['name'], PATHINFO_EXTENSION));
-    
-    if (!array_key_exists($mime, $allowed_mimes) && !in_array($original_ext, ['ico', 'png', 'jpg', 'webp'], true)) {
-        throw new Exception("Sadece ICO, PNG, JPG ve WEBP formatları favicon olarak desteklenmektedir.");
+
+    $mime = '';
+    if (class_exists('finfo')) {
+        $finfo = new finfo(FILEINFO_MIME_TYPE);
+        $mime = strtolower((string)$finfo->file($tmp_path));
     }
-    
-    $ext = $allowed_mimes[$mime] ?? ($original_ext ?: 'ico');
+
+    // Read magic bytes for reliable ICO / raster detection across Windows & Linux libmagic
+    $fh = @fopen($tmp_path, 'rb');
+    $header = $fh ? (string)@fread($fh, 16) : '';
+    if ($fh) {
+        @fclose($fh);
+    }
+
+    $is_ico_magic = (strlen($header) >= 4)
+        && (substr($header, 0, 4) === "\x00\x00\x01\x00" || substr($header, 0, 4) === "\x00\x00\x02\x00");
+    $is_png_magic = (strlen($header) >= 8) && (substr($header, 0, 8) === "\x89PNG\r\n\x1a\n");
+    $is_jpg_magic = (strlen($header) >= 3) && (substr($header, 0, 3) === "\xFF\xD8\xFF");
+    $is_webp_magic = (strlen($header) >= 12) && (substr($header, 0, 4) === 'RIFF') && (substr($header, 8, 4) === 'WEBP');
+
+    $ext = '';
+    if ($is_ico_magic || ($original_ext === 'ico' && isset($allowed_mimes[$mime]))) {
+        $ext = 'ico';
+    } elseif ($is_png_magic || $mime === 'image/png') {
+        $ext = 'png';
+    } elseif ($is_jpg_magic || $mime === 'image/jpeg') {
+        $ext = 'jpg';
+    } elseif ($is_webp_magic || $mime === 'image/webp') {
+        $ext = 'webp';
+    }
+
+    if ($ext === '') {
+        throw new Exception('Geçerli bir ICO, PNG, JPG veya WEBP ikon dosyası seçiniz.');
+    }
+
     $new_filename = 'favicon.' . $ext;
-    
-    if (!file_exists($target_dir)) {
-        mkdir($target_dir, 0755, true);
+    if (!is_dir($target_dir) && !mkdir($target_dir, 0755, true)) {
+        throw new Exception('Yükleme klasörü oluşturulamadı.');
     }
-    
+
     // Delete existing favicons
     $existing = glob(rtrim($target_dir, '/') . '/favicon.*');
     if ($existing !== false) {
@@ -447,13 +646,19 @@ function handle_favicon_upload(array $file, string $target_dir = '../uploads/'):
             }
         }
     }
-    
+
     $dest_path = rtrim($target_dir, '/') . '/' . $new_filename;
-    
-    if (move_uploaded_file((string)$file['tmp_name'], $dest_path)) {
+    if (move_uploaded_file($tmp_path, $dest_path)) {
+        // Mirror root favicon.ico for direct /favicon.ico browser requests
+        $root_ico = dirname(__DIR__) . '/favicon.ico';
+        if ($ext === 'ico') {
+            @copy($dest_path, $root_ico);
+        } elseif (is_file($root_ico)) {
+            @unlink($root_ico);
+        }
         return $new_filename;
     }
-    throw new Exception("Favicon kaydedilirken bir hata oluştu.");
+    throw new Exception('Favicon kaydedilirken bir hata oluştu.');
 }
 
 /**
@@ -550,17 +755,42 @@ function hex2rgba(string $hex, float $opacity): string {
  */
 function send_security_headers(): void {
     if (!headers_sent()) {
+        if (function_exists('header_remove')) {
+            @header_remove('X-Powered-By');
+        }
         header('X-Content-Type-Options: nosniff');
         header('X-Frame-Options: SAMEORIGIN');
         header('Referrer-Policy: strict-origin-when-cross-origin');
         header('X-XSS-Protection: 1; mode=block');
         header('Permissions-Policy: geolocation=(), microphone=(), camera=()');
         header('X-Permitted-Cross-Domain-Policies: none');
+        header('Cross-Origin-Opener-Policy: same-origin');
+        header(
+            "Content-Security-Policy: default-src 'self'; "
+            . "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; "
+            . "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; "
+            . "font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com; "
+            . "img-src 'self' data: https:; "
+            . "connect-src 'self'; "
+            . "frame-ancestors 'self'; "
+            . "base-uri 'self'; "
+            . "form-action 'self';"
+        );
+
+        $is_https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+            || (isset($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443)
+            || (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https');
+        if ($is_https) {
+            header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
+        }
     }
 }
 
-// Automatically emit security headers across all requests
+// Automatically emit security headers and enforce WAF/blocklist across requests
 send_security_headers();
+if (isset($GLOBALS['pdo']) && $GLOBALS['pdo'] instanceof PDO && PHP_SAPI !== 'cli') {
+    run_security_guard($GLOBALS['pdo']);
+}
 
 /**
  * Safely extract and validate client IP address, preventing header spoofing

@@ -1,7 +1,7 @@
 <?php
-require_once '../includes/db.php';
-require_once '../includes/auth.php';
-require_once '../includes/functions.php';
+require_once __DIR__ . '/../includes/db.php';
+require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/functions.php';
 
 // Force login
 require_login();
@@ -63,148 +63,77 @@ $comments = $stmt->fetchAll();
 
 // Generate CSRF token
 $token = generate_csrf_token();
+
+$admin_page_title = 'Yorum Yönetimi';
+$active_page = 'comments';
+$extra_head_html = <<<'HTML'
+<style>
+    .comment-card {
+        background: var(--bg-subtle);
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-md);
+        padding: 16px;
+        margin-bottom: 14px;
+        color: var(--text-primary);
+    }
+    .comment-card.pending {
+        border-left: 3px solid var(--accent);
+        background: var(--bg-main);
+    }
+    .comment-card.approved {
+        border-left: 3px solid var(--success);
+    }
+    .comment-header {
+        display: flex;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 10px;
+        font-size: 0.85rem;
+        color: var(--text-muted);
+    }
+    .commenter-name {
+        font-weight: 600;
+        color: var(--text-primary);
+        font-size: 1rem;
+    }
+    .comment-post-link {
+        color: var(--accent);
+        text-decoration: none;
+        font-weight: 500;
+    }
+    .comment-post-link:hover {
+        text-decoration: underline;
+    }
+    .comment-body {
+        margin-bottom: 14px;
+        line-height: 1.55;
+        white-space: pre-wrap;
+        color: var(--text-primary);
+        word-break: break-word;
+    }
+    .comment-meta {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+    .badge-pending {
+        background: var(--warning-soft, rgba(224, 162, 75, 0.15));
+        color: var(--warning);
+    }
+    .badge-approved {
+        background: var(--success-soft, rgba(69, 176, 127, 0.14));
+        color: var(--success);
+    }
+</style>
+HTML;
+require __DIR__ . '/partials/header.php';
 ?>
-<!DOCTYPE html>
-<html lang="tr">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Yönetim Paneli | Yorumlar</title>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../admin-style.css">
-    <style>
-        .comment-card {
-            background: rgba(255, 255, 255, 0.05);
-            border: 1px solid var(--border-color);
-            border-radius: 8px;
-            padding: 15px;
-            margin-bottom: 15px;
-            color: var(--text-primary);
-        }
-        .comment-card.pending {
-            border-left: 4px solid var(--accent);
-            background: rgba(99, 102, 241, 0.05);
-        }
-        .comment-card.approved {
-            border-left: 4px solid #10b981;
-        }
-        .comment-header {
-            display: flex;
-            justify-content: space-between;
-            flex-wrap: wrap;
-            gap: 10px;
-            margin-bottom: 10px;
-            font-size: 0.9rem;
-            color: var(--text-muted);
-        }
-        .commenter-name {
-            font-weight: 600;
-            color: var(--text-primary);
-            font-size: 1.1rem;
-        }
-        .comment-post-link {
-            color: var(--accent);
-            text-decoration: none;
-            font-weight: 500;
-        }
-        .comment-post-link:hover {
-            text-decoration: underline;
-        }
-        .comment-body {
-            margin-bottom: 15px;
-            line-height: 1.5;
-            white-space: pre-wrap;
-            color: var(--text-primary);
-            word-break: break-word;
-        }
-        .comment-meta {
-            display: flex;
-            align-items: center;
-            gap: 15px;
-            flex-wrap: wrap;
-        }
-        .badge {
-            display: inline-block;
-            padding: 3px 8px;
-            border-radius: 12px;
-            font-size: 0.75rem;
-            font-weight: 600;
-        }
-        .badge-pending {
-            background: rgba(245, 158, 11, 0.2);
-            color: #fbbf24;
-        }
-        .badge-approved {
-            background: rgba(16, 185, 129, 0.2);
-            color: #34d399;
-        }
-    </style>
-</head>
-<body>
-    <header class="admin-header">
-        <div class="header-logo">
-            <h1>Portföy Admin</h1>
-        </div>
-        <div class="user-info">
-            <span>Hoş geldiniz, <strong><?php echo escape($_SESSION['admin_username']); ?></strong></span>
-            <a href="logout.php?csrf=<?php echo urlencode(generate_csrf_token()); ?>" class="btn btn-sm btn-danger">Çıkış Yap</a>
-        </div>
-    </header>
+<h2>Blog Yorumları</h2>
+<p class="main-subtitle">Blog yazılarınıza gelen yorumları buradan onaylayabilir veya silebilirsiniz.</p>
 
-    <div class="admin-container">
-        <aside class="admin-sidebar">
-            <nav class="admin-nav">
-                <a href="index.php" class="nav-item">
-                    <span class="icon">⚙️</span> Genel Ayarlar
-                </a>
-                <a href="skills.php" class="nav-item">
-                    <span class="icon">📊</span> Yetenekler
-                </a>
-                <a href="portfolio.php" class="nav-item">
-                    <span class="icon">💼</span> Portföy
-                </a>
-                <a href="blog.php" class="nav-item">
-                    <span class="icon">📝</span> Blog
-                </a>
-                <a href="comments.php" class="nav-item active">
-                    <span class="icon">💬</span> Yorumlar
-                </a>
-                <a href="timeline.php" class="nav-item">
-                    <span class="icon">⏳</span> Zaman Çizelgesi
-                </a>
-                <a href="certificates.php" class="nav-item">
-                    <span class="icon">🏆</span> Sertifikalar
-                </a>
-                <a href="references.php" class="nav-item">
-                    <span class="icon">🤝</span> Referanslar
-                </a>
-                <a href="messages.php" class="nav-item">
-                    <span class="icon">✉️</span> Gelen Kutusu
-                </a>
-                <div class="nav-divider"></div>
-                <a href="../index.php" target="_blank" class="nav-item">
-                    <span class="icon">🌐</span> Siteyi Görüntüle
-                </a>
-                <a href="../cv.php?lang=tr" target="_blank" class="nav-item" style="color: var(--brand-secondary);">
-                    <span class="icon">📄</span> CV İndir (TR)
-                </a>
-                <a href="../cv.php?lang=en" target="_blank" class="nav-item" style="color: var(--brand-secondary);">
-                    <span class="icon">📄</span> CV İndir (EN)
-                </a>
-            </nav>
-        </aside>
-
-        <main class="admin-main">
-            <h2>Blog Yorumları</h2>
-            <p class="main-subtitle">Blog yazılarınıza gelen yorumları buradan onaylayabilir veya silebilirsiniz.</p>
-
-            <?php if (!empty($success_message)): ?>
-                <div class="alert alert-success"><?php echo escape($success_message); ?></div>
-            <?php endif; ?>
-
-            <?php if (!empty($error_message)): ?>
-                <div class="alert alert-error"><?php echo escape($error_message); ?></div>
-            <?php endif; ?>
+<?php require __DIR__ . '/partials/alerts.php'; ?>
 
             <div class="card">
                 <?php if (count($comments) === 0): ?>
@@ -218,7 +147,7 @@ $token = generate_csrf_token();
                                     <span class="text-muted">(<?php echo escape($comment['email']); ?>)</span>
                                     yazı: 
                                     <?php if (!empty($comment['post_title'])): ?>
-                                        <a href="../blog/<?php echo escape($comment['post_slug']); ?>" target="_blank" class="comment-post-link"><?php echo escape($comment['post_title']); ?></a>
+                                        <a href="../blog/<?php echo escape($comment['post_slug']); ?>" target="_blank" rel="noopener noreferrer" class="comment-post-link"><?php echo escape($comment['post_title']); ?></a>
                                     <?php else: ?>
                                         <span class="text-muted">Silinmiş Yazı</span>
                                     <?php endif; ?>
@@ -240,14 +169,14 @@ $token = generate_csrf_token();
                                     <form action="comments.php" method="POST" style="display: inline;">
                                         <input type="hidden" name="csrf_token" value="<?php echo escape($token); ?>">
                                         <input type="hidden" name="action" value="approve">
-                                        <input type="hidden" name="id" value="<?php echo $comment['id']; ?>">
+                                        <input type="hidden" name="id" value="<?php echo (int)$comment['id']; ?>">
                                         <button type="submit" class="btn btn-sm btn-primary">Onayla</button>
                                     </form>
                                 <?php else: ?>
                                     <form action="comments.php" method="POST" style="display: inline;">
                                         <input type="hidden" name="csrf_token" value="<?php echo escape($token); ?>">
                                         <input type="hidden" name="action" value="unapprove">
-                                        <input type="hidden" name="id" value="<?php echo $comment['id']; ?>">
+                                        <input type="hidden" name="id" value="<?php echo (int)$comment['id']; ?>">
                                         <button type="submit" class="btn btn-sm btn-secondary">Onayı Kaldır</button>
                                     </form>
                                 <?php endif; ?>
@@ -255,7 +184,7 @@ $token = generate_csrf_token();
                                 <form action="comments.php" method="POST" style="display: inline;" onsubmit="return confirm('Bu yorumu silmek istediğinize emin misiniz?');">
                                     <input type="hidden" name="csrf_token" value="<?php echo escape($token); ?>">
                                     <input type="hidden" name="action" value="delete">
-                                    <input type="hidden" name="id" value="<?php echo $comment['id']; ?>">
+                                    <input type="hidden" name="id" value="<?php echo (int)$comment['id']; ?>">
                                     <button type="submit" class="btn btn-sm btn-danger">Sil</button>
                                 </form>
                             </div>
@@ -263,7 +192,4 @@ $token = generate_csrf_token();
                     <?php endforeach; ?>
                 <?php endif; ?>
             </div>
-        </main>
-    </div>
-</body>
-</html>
+<?php require __DIR__ . '/partials/footer.php'; ?>

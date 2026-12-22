@@ -1,0 +1,77 @@
+# Muhammet Emin Balcıoğlu - Full Knowledge Profile
+
+Source: https://muhammeteminbalcioglu.com/
+Index: https://muhammeteminbalcioglu.com/llms.txt
+Updated: 2026-12-22
+
+## Profile
+- Name: Muhammet Emin Balcıoğlu
+- Title (TR): Bilgisayar Mühendisliği Öğrencisi
+- Title (EN): Computer Engineering Student
+- Email: iletisim@muhammeteminbalcioglu.com
+- GitHub: https://github.com/Eminbalci
+- LinkedIn: https://www.linkedin.com/in/1eminbalci
+
+### About (TR)
+3 Sene Mekatronik Mühendisliği okuduktan sonra karar değiştirerek Bilgisayar Mühendisliği'ne geçiş yapmış bir öğrenciyim. Yazılım geliştirme sürecinde kendimi sürekli geliştiriyor; Python, C#, Java, flutter ve Web teknolojileri kullanarak projeler tasarlıyorum.
+
+### About (EN)
+I am a student who, after studying Mechatronics Engineering for 3 years, changed my mind and switched to Computer Engineering. I constantly improve myself during the software development process; I design projects using Python, C#, Java, flutter and Web technologies.
+
+## Skills
+- **3d Modelleme:** Fusion 360 (75%), SolidWorks (60%), Catia (60%)
+- **Backend:** C# (85%), Python (50%), Java (30%)
+- **Dil:** Türkçe (100%), İngilizce (75%)
+- **Frontend:** Flutter (65%), HTML & CSS (40%)
+- **Veri Tabanı:** SQL & SQLite (80%)
+
+## Experience & Education
+### [Education] Mechatronics Engineering - Manisa Celal Bayar University
+Period: 2022 - 2025 Transfer
+At the end of my 3rd year, I transferred to computer engineering.
+
+### [Education] Computer Engineering - Tokat Gaziosmanpaşa University
+Period: 2025 - Present
+I started studying Computer Engineering in the 2nd grade.
+
+## Projects
+### Bal Tarifler
+- URL: https://muhammeteminbalcioglu.com/proje/bal-tarifler
+- Category: Mobil
+- External Link: https://play.google.com/store/apps/details?id=com.baltarifler.app
+- Privacy Policy: https://muhammeteminbalcioglu.com/privacy/bal-tarifler
+- Summary (TR): Yemek Tarifi Uygulaması
+- Summary (EN): Recipe App
+
+An application where users can add or delete recipes and comment to each other.
+
+### Bal Gamepad
+- URL: https://muhammeteminbalcioglu.com/proje/bal-gamepad
+- Category: Mobil
+- Privacy Policy: https://muhammeteminbalcioglu.com/privacy/bal-gamepad
+- Summary (TR): Android telefonu oyun koluna çeviren uygulama.
+- Summary (EN): Application that turns your Android phone into a joystick.
+
+It is an application that allows me to use my Android phone as a joystick via WiFi or Bluetooth, thanks to a mobile application I wrote in Flutter and a Windows application I wrote in C#.
+
+### Cv Oluşturma Uygulaması
+- URL: https://muhammeteminbalcioglu.com/proje/cv-olusturma-uygulamasi
+- Category: Web
+- External Link: https://eminbalci.github.io/cvolusturma/
+- Summary (TR): ATS Destekli Cv Oluşturma Uygulaması
+- Summary (EN): ATS Supported CV Creation Application
+
+This project is one of the most recently updated projects on my GitHub profile. You can visit the GitHub link for detailed information.
+
+### Yemek Sipariş Sistemi
+- URL: https://muhammeteminbalcioglu.com/proje/yemek-siparis-sistemi
+- Category: Mobil
+- External Link: https://github.com/Eminbalci/yemeksiparis
+- Privacy Policy: https://muhammeteminbalcioglu.com/privacy/yemek-siparis-sistemi
+- Summary (TR): Yemek Sepeti Benzeri yemek sipariş sistemi
+- Summary (EN): Food Cart-like food ordering system
+
+The food ordering application I used to apply for the artificial intelligence coordinator at my school, accounts such as live support system, discount coupon system, restaurant account, customer account, administrator account, live support account can be created, the live support system is working, orders can be placed by pick it up and have it delivered to my door.
+
+## Certificates
+- AUTODESK FUSION 360 BASIC MODELING TECHNIQUES - Penta Teknoloji - Udemy (February 2025) [https://www.udemy.com/certificate/UC-def3e90d-7f3e-41c8-982d-8b91a530c629/]

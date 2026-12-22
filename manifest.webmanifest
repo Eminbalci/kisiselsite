@@ -1,0 +1,10 @@
+{
+  "name": "Muhammet Emin Balcioglu",
+  "short_name": "Emin Balcioglu",
+  "description": "Computer Engineering student, software developer, and portfolio.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0E0E0D",
+  "theme_color": "#C2572B",
+  "lang": "tr"
+}

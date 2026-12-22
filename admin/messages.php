@@ -1,201 +1,160 @@
 <?php
-require_once '../includes/db.php';
-require_once '../includes/auth.php';
-require_once '../includes/functions.php';
+declare(strict_types=1);
 
-// Force login
+require_once __DIR__ . '/../includes/db.php';
+require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/functions.php';
+require_once __DIR__ . '/../includes/mailer.php';
+
 require_login();
 
 $settings = get_settings($pdo);
-
 $success_message = '';
 $error_message = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $action = isset($_POST['action']) ? $_POST['action'] : '';
-    $csrf_token = isset($_POST['csrf_token']) ? $_POST['csrf_token'] : '';
-    
+    $action = (string)($_POST['action'] ?? '');
+    $csrf_token = $_POST['csrf_token'] ?? '';
+    $id = (int)($_POST['id'] ?? 0);
+
     if (!verify_csrf_token($csrf_token)) {
         $error_message = 'Güvenlik doğrulaması başarısız (CSRF).';
+    } elseif ($id <= 0) {
+        $error_message = 'Geçersiz mesaj ID.';
     } else {
-        if ($action === 'delete') {
-            $id = intval($_POST['id']);
-            try {
+        try {
+            if ($action === 'delete') {
                 $stmt = $pdo->prepare("DELETE FROM messages WHERE id = :id");
                 $stmt->execute(['id' => $id]);
-                $success_message = 'Mesaj başarıyla silindi.';
-            } catch (Throwable $e) {
-                error_log("Message delete error: " . $e->getMessage());
-                $error_message = 'Mesaj silinirken bir hata oluştu.';
-            }
-        } elseif ($action === 'mark_read') {
-            $id = intval($_POST['id']);
-            try {
+                $success_message = $stmt->rowCount() > 0 ? 'Mesaj başarıyla silindi.' : 'Mesaj bulunamadı.';
+            } elseif ($action === 'mark_read') {
                 $stmt = $pdo->prepare("UPDATE messages SET is_read = 1 WHERE id = :id");
                 $stmt->execute(['id' => $id]);
-            } catch (Throwable $e) {
-                error_log("Message mark read error: " . $e->getMessage());
-                $error_message = 'Mesaj durumu güncellenirken bir hata oluştu.';
+            } elseif ($action === 'mark_unread') {
+                $stmt = $pdo->prepare("UPDATE messages SET is_read = 0 WHERE id = :id");
+                $stmt->execute(['id' => $id]);
+            } elseif ($action === 'retry_email') {
+                $stmt = $pdo->prepare("SELECT * FROM messages WHERE id = :id LIMIT 1");
+                $stmt->execute(['id' => $id]);
+                $msg = $stmt->fetch(PDO::FETCH_ASSOC);
+                if (!$msg) {
+                    $error_message = 'Mesaj bulunamadı.';
+                } else {
+                    $res = send_contact_notification(
+                        $pdo,
+                        $settings,
+                        (int)$msg['id'],
+                        (string)$msg['name'],
+                        (string)$msg['email'],
+                        (string)$msg['message'],
+                        (string)($msg['ip_address'] ?? '-'),
+                        (string)$msg['date_sent'],
+                        get_site_url()
+                    );
+                    if ($res['success']) {
+                        $success_message = 'Bildirim e-postası başarıyla gönderildi.';
+                    } else {
+                        $error_message = 'E-posta gönderilemedi: ' . $res['error'];
+                    }
+                }
             }
+        } catch (Throwable $e) {
+            error_log("Messages action error: " . $e->getMessage());
+            $error_message = 'İşlem sırasında bir hata oluştu.';
         }
     }
 }
 
-// Get all messages
-$stmt = $pdo->query("SELECT * FROM messages ORDER BY date_sent DESC");
-$messages = $stmt->fetchAll();
+$filter = (string)($_GET['filter'] ?? 'all');
+if ($filter === 'unread') {
+    $messages = $pdo->query("SELECT * FROM messages WHERE is_read = 0 ORDER BY date_sent DESC")->fetchAll(PDO::FETCH_ASSOC);
+} elseif ($filter === 'read') {
+    $messages = $pdo->query("SELECT * FROM messages WHERE is_read = 1 ORDER BY date_sent DESC")->fetchAll(PDO::FETCH_ASSOC);
+} else {
+    $filter = 'all';
+    $messages = $pdo->query("SELECT * FROM messages ORDER BY date_sent DESC")->fetchAll(PDO::FETCH_ASSOC);
+}
 
-// Generate CSRF token
 $token = generate_csrf_token();
+$admin_page_title = 'Gelen Kutusu';
+$active_page = 'messages';
+require __DIR__ . '/partials/header.php';
 ?>
-<!DOCTYPE html>
-<html lang="tr">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Yönetim Paneli | Gelen Kutusu</title>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../admin-style.css">
-    <style>
-        .msg-card {
-            background: rgba(255, 255, 255, 0.05);
-            border: 1px solid var(--border-color);
-            border-radius: 8px;
-            padding: 15px;
-            margin-bottom: 15px;
-            color: var(--text-primary);
-        }
-        .msg-card.unread {
-            border-left: 4px solid var(--accent);
-            background: rgba(99, 102, 241, 0.05);
-        }
-        .msg-header {
-            display: flex;
-            justify-content: space-between;
-            margin-bottom: 10px;
-            font-size: 0.9rem;
-            color: var(--text-muted);
-        }
-        .msg-sender {
-            font-weight: 600;
-            color: var(--text-primary);
-            font-size: 1.1rem;
-        }
-        .msg-body {
-            margin-bottom: 15px;
-            line-height: 1.5;
-            white-space: pre-wrap;
-            color: var(--text-primary);
-            word-break: break-word;
-        }
-    </style>
-</head>
-<body>
-    <header class="admin-header">
-        <div class="header-logo">
-            <h1>Portföy Admin</h1>
-        </div>
-        <div class="user-info">
-            <span>Hoş geldiniz, <strong><?php echo escape($_SESSION['admin_username']); ?></strong></span>
-            <a href="logout.php?csrf=<?php echo urlencode(generate_csrf_token()); ?>" class="btn btn-sm btn-danger">Çıkış Yap</a>
-        </div>
-    </header>
+<h2>Gelen Kutusu</h2>
+<p class="main-subtitle">İletişim formundan gelen mesajları filtreleyin, yanıtlayın veya bildirim e-postasını yeniden gönderin.</p>
 
-    <div class="admin-container">
-        <aside class="admin-sidebar">
-            <nav class="admin-nav">
-                <a href="index.php" class="nav-item">
-                    <span class="icon">⚙️</span> Genel Ayarlar
-                </a>
-                <a href="skills.php" class="nav-item">
-                    <span class="icon">📊</span> Yetenekler
-                </a>
-                <a href="portfolio.php" class="nav-item">
-                    <span class="icon">💼</span> Portföy
-                </a>
-                <a href="blog.php" class="nav-item">
-                    <span class="icon">📝</span> Blog
-                </a>
-                <a href="comments.php" class="nav-item">
-                    <span class="icon">💬</span> Yorumlar
-                </a>
-                <a href="timeline.php" class="nav-item">
-                    <span class="icon">⏳</span> Zaman Çizelgesi
-                </a>
-                <a href="certificates.php" class="nav-item">
-                    <span class="icon">🏆</span> Sertifikalar
-                </a>
-                <a href="references.php" class="nav-item">
-                    <span class="icon">🤝</span> Referanslar
-                </a>
-                <a href="messages.php" class="nav-item active">
-                    <span class="icon">✉️</span> Gelen Kutusu
-                </a>
-                <div class="nav-divider"></div>
-                <a href="../index.php" target="_blank" class="nav-item">
-                    <span class="icon">🌐</span> Siteyi Görüntüle
-                </a>
-                <a href="../cv.php?lang=tr" target="_blank" class="nav-item" style="color: var(--brand-secondary);">
-                    <span class="icon">📄</span> CV İndir (TR)
-                </a>
-                <a href="../cv.php?lang=en" target="_blank" class="nav-item" style="color: var(--brand-secondary);">
-                    <span class="icon">📄</span> CV İndir (EN)
-                </a>
-            </nav>
-        </aside>
+<?php require __DIR__ . '/partials/alerts.php'; ?>
 
-        <main class="admin-main">
-            <h2>Gelen Kutusu</h2>
-            <p class="main-subtitle">İletişim formundan gelen mesajları buradan görüntüleyebilirsiniz.</p>
+<div class="admin-tabs">
+    <a href="messages.php?filter=all" class="admin-tab-btn <?php echo $filter === 'all' ? 'active' : ''; ?>" style="text-decoration:none;">Tümü</a>
+    <a href="messages.php?filter=unread" class="admin-tab-btn <?php echo $filter === 'unread' ? 'active' : ''; ?>" style="text-decoration:none;">Okunmamış</a>
+    <a href="messages.php?filter=read" class="admin-tab-btn <?php echo $filter === 'read' ? 'active' : ''; ?>" style="text-decoration:none;">Okunmuş</a>
+</div>
 
-            <?php if (!empty($success_message)): ?>
-                <div class="alert alert-success"><?php echo escape($success_message); ?></div>
-            <?php endif; ?>
-
-            <?php if (!empty($error_message)): ?>
-                <div class="alert alert-error"><?php echo escape($error_message); ?></div>
-            <?php endif; ?>
-
-            <div class="card">
-                <?php if (count($messages) === 0): ?>
-                    <div class="alert alert-info">Henüz hiç mesajınız yok.</div>
-                <?php else: ?>
-                    <?php foreach ($messages as $msg): ?>
-                        <div class="msg-card <?php echo $msg['is_read'] == 0 ? 'unread' : ''; ?>">
-                            <div class="msg-header">
-                                <div>
-                                    <span class="msg-sender"><?php echo escape($msg['name']); ?></span> 
-                                    (<?php echo escape($msg['email']); ?>)
-                                    <?php if (!empty($msg['ip_address'])): ?>
-                                        <span style="font-size: 0.8rem; color: var(--text-muted); margin-left: 8px;">• IP: <?php echo escape($msg['ip_address']); ?></span>
-                                    <?php endif; ?>
-                                </div>
-                                <div>
-                                    <?php echo date('d.m.Y H:i', strtotime($msg['date_sent'])); ?>
-                                </div>
-                            </div>
-                            <div class="msg-body"><?php echo escape($msg['message']); ?></div>
-                            <div class="action-buttons">
-                                <?php if ($msg['is_read'] == 0): ?>
-                                    <form action="messages.php" method="POST" style="display: inline;">
-                                        <input type="hidden" name="csrf_token" value="<?php echo escape($token); ?>">
-                                        <input type="hidden" name="action" value="mark_read">
-                                        <input type="hidden" name="id" value="<?php echo $msg['id']; ?>">
-                                        <button type="submit" class="btn btn-sm btn-primary">Okundu Isaretle</button>
-                                    </form>
-                                <?php endif; ?>
-                                <form action="messages.php" method="POST" style="display: inline;" onsubmit="return confirm('Bu mesajı silmek istediğinize emin misiniz?');">
-                                    <input type="hidden" name="csrf_token" value="<?php echo escape($token); ?>">
-                                    <input type="hidden" name="action" value="delete">
-                                    <input type="hidden" name="id" value="<?php echo $msg['id']; ?>">
-                                    <button type="submit" class="btn btn-sm btn-danger">Sil</button>
-                                </form>
-                            </div>
-                        </div>
-                    <?php endforeach; ?>
+<div class="card">
+    <?php if (count($messages) === 0): ?>
+        <div class="alert alert-info" style="margin:0;">Bu filtrede mesaj bulunmuyor.</div>
+    <?php else: ?>
+        <?php foreach ($messages as $msg): ?>
+            <?php
+            $mail_status = (string)($msg['email_status'] ?? 'pending');
+            $mail_badge = $mail_status === 'sent' ? 'badge-success' : ($mail_status === 'failed' ? 'badge-danger' : 'badge-muted');
+            $mail_label = $mail_status === 'sent' ? 'Mail Gönderildi' : ($mail_status === 'failed' ? 'Mail Hatası' : ($mail_status === 'disabled' ? 'Mail Kapalı' : 'Mail Bekliyor'));
+            ?>
+            <div class="msg-card <?php echo (int)$msg['is_read'] === 0 ? 'unread' : ''; ?>">
+                <div class="msg-header">
+                    <div>
+                        <span class="msg-sender"><?php echo escape((string)$msg['name']); ?></span>
+                        <a href="mailto:<?php echo escape((string)$msg['email']); ?>" style="color:var(--accent);text-decoration:none;"><?php echo escape((string)$msg['email']); ?></a>
+                        <?php if (!empty($msg['ip_address'])): ?>
+                            <span style="font-family:var(--font-mono);font-size:0.74rem;margin-left:8px;">IP: <?php echo escape((string)$msg['ip_address']); ?></span>
+                        <?php endif; ?>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                        <span class="badge <?php echo $mail_badge; ?>" title="<?php echo escape((string)($msg['email_error'] ?? '')); ?>"><?php echo escape($mail_label); ?></span>
+                        <span style="font-family:var(--font-mono);font-size:0.76rem;"><?php echo escape(date('d.m.Y H:i', strtotime((string)$msg['date_sent']))); ?></span>
+                    </div>
+                </div>
+                <div class="msg-body"><?php echo escape((string)$msg['message']); ?></div>
+                <?php if ($mail_status === 'failed' && !empty($msg['email_error'])): ?>
+                    <div style="font-size:0.78rem;color:var(--error);margin-bottom:10px;">Hata: <?php echo escape((string)$msg['email_error']); ?></div>
                 <?php endif; ?>
+                <div class="action-buttons">
+                    <?php if ((int)$msg['is_read'] === 0): ?>
+                        <form action="messages.php?filter=<?php echo escape($filter); ?>" method="POST">
+                            <input type="hidden" name="csrf_token" value="<?php echo escape($token); ?>">
+                            <input type="hidden" name="action" value="mark_read">
+                            <input type="hidden" name="id" value="<?php echo (int)$msg['id']; ?>">
+                            <button type="submit" class="btn btn-xs btn-primary">Okundu İşaretle</button>
+                        </form>
+                    <?php else: ?>
+                        <form action="messages.php?filter=<?php echo escape($filter); ?>" method="POST">
+                            <input type="hidden" name="csrf_token" value="<?php echo escape($token); ?>">
+                            <input type="hidden" name="action" value="mark_unread">
+                            <input type="hidden" name="id" value="<?php echo (int)$msg['id']; ?>">
+                            <button type="submit" class="btn btn-xs btn-secondary">Okunmadı Yap</button>
+                        </form>
+                    <?php endif; ?>
+
+                    <a href="mailto:<?php echo escape((string)$msg['email']); ?>?subject=<?php echo urlencode('Re: Portfolio Mesajınız'); ?>" class="btn btn-xs btn-secondary">Yanıtla</a>
+
+                    <form action="messages.php?filter=<?php echo escape($filter); ?>" method="POST">
+                        <input type="hidden" name="csrf_token" value="<?php echo escape($token); ?>">
+                        <input type="hidden" name="action" value="retry_email">
+                        <input type="hidden" name="id" value="<?php echo (int)$msg['id']; ?>">
+                        <button type="submit" class="btn btn-xs btn-primary-outline">E-postayı Tekrar Gönder</button>
+                    </form>
+
+                    <form action="messages.php?filter=<?php echo escape($filter); ?>" method="POST" onsubmit="return confirm('Bu mesajı silmek istediğinize emin misiniz?');">
+                        <input type="hidden" name="csrf_token" value="<?php echo escape($token); ?>">
+                        <input type="hidden" name="action" value="delete">
+                        <input type="hidden" name="id" value="<?php echo (int)$msg['id']; ?>">
+                        <button type="submit" class="btn btn-xs btn-danger">Sil</button>
+                    </form>
+                </div>
             </div>
-        </main>
-    </div>
-</body>
-</html>
+        <?php endforeach; ?>
+    <?php endif; ?>
+</div>
+
+<?php require __DIR__ . '/partials/footer.php'; ?>

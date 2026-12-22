@@ -7,9 +7,9 @@ function translate_admin_html($buffer) {
     $tr_color = $lang === 'tr' ? 'var(--brand-primary)' : 'var(--text-muted)';
     $en_color = $lang === 'en' ? 'var(--brand-primary)' : 'var(--text-muted)';
     
-    $lang_switch = '<div class="lang-switch" style="margin-right:15px; display:inline-block;">
-        <a href="?lang=tr" style="color: '.$tr_color.'; text-decoration:none; font-weight:bold;">TR</a> | 
-        <a href="?lang=en" style="color: '.$en_color.'; text-decoration:none; font-weight:bold;">EN</a>
+    $lang_switch = '<div class="lang-switcher" style="display:inline-flex;">
+        <a href="?lang=tr" class="'.($lang === 'tr' ? 'active' : '').'">TR</a>
+        <a href="?lang=en" class="'.($lang === 'en' ? 'active' : '').'">EN</a>
     </div>';
     
     // Insert before "<span>Hoş geldiniz" or similar user-info element
@@ -27,6 +27,10 @@ function translate_admin_html($buffer) {
     if ($lang === 'en') {
         $replacements = [
             // Menu & Headers
+            'E-posta (SMTP)' => 'Email (SMTP)',
+            'Güvenlik' => 'Security',
+            'Güvenlik Merkezi' => 'Security Center',
+            'Genel Bakış & Ayarlar' => 'Overview & Settings',
             'Genel Ayarlar' => 'General Settings',
             'Yetenekler' => 'Skills',
             'Portföy' => 'Portfolio',

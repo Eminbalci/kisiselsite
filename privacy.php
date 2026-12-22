@@ -105,18 +105,18 @@ if ($current_project && !$project_policy_disabled) {
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="<?php echo escape($site_url); ?>/style.css">
+    <link rel="stylesheet" href="<?php echo escape($site_url); ?>/style.css?v=<?php echo (int)@filemtime(__DIR__ . '/style.css'); ?>">
 
     <!-- Dynamic Theme Colors -->
-    <?php 
-    $dyn_primary = escape(sanitize_hex_color($settings['theme_color'] ?? '#d97706', '#d97706'));
-    $dyn_primary_glow = hex2rgba(sanitize_hex_color($settings['theme_color'] ?? '#d97706', '#d97706'), 0.35);
-    $dyn_secondary = escape(sanitize_hex_color($settings['theme_secondary_color'] ?? '#fbbf24', '#fbbf24'));
-    $dyn_secondary_glow = hex2rgba(sanitize_hex_color($settings['theme_secondary_color'] ?? '#fbbf24', '#fbbf24'), 0.35);
-    $dyn_primary_light = escape(sanitize_hex_color($settings['theme_color_light'] ?? '#2563eb', '#2563eb'));
-    $dyn_primary_glow_light = hex2rgba(sanitize_hex_color($settings['theme_color_light'] ?? '#2563eb', '#2563eb'), 0.35);
-    $dyn_secondary_light = escape(sanitize_hex_color($settings['theme_secondary_color_light'] ?? '#60a5fa', '#60a5fa'));
-    $dyn_secondary_glow_light = hex2rgba(sanitize_hex_color($settings['theme_secondary_color_light'] ?? '#60a5fa', '#60a5fa'), 0.35);
+    <?php
+    $dyn_primary = escape(sanitize_hex_color($settings['theme_color'] ?? '#E07A4F', '#E07A4F'));
+    $dyn_primary_glow = hex2rgba(sanitize_hex_color($settings['theme_color'] ?? '#E07A4F', '#E07A4F'), 0.16);
+    $dyn_secondary = escape(sanitize_hex_color($settings['theme_secondary_color'] ?? '#EE8C62', '#EE8C62'));
+    $dyn_secondary_glow = hex2rgba(sanitize_hex_color($settings['theme_secondary_color'] ?? '#EE8C62', '#EE8C62'), 0.14);
+    $dyn_primary_light = escape(sanitize_hex_color($settings['theme_color_light'] ?? '#C2572B', '#C2572B'));
+    $dyn_primary_glow_light = hex2rgba(sanitize_hex_color($settings['theme_color_light'] ?? '#C2572B', '#C2572B'), 0.12);
+    $dyn_secondary_light = escape(sanitize_hex_color($settings['theme_secondary_color_light'] ?? '#A34520', '#A34520'));
+    $dyn_secondary_glow_light = hex2rgba(sanitize_hex_color($settings['theme_secondary_color_light'] ?? '#A34520', '#A34520'), 0.10);
 
     echo "<style>\n"
        . ":root {\n"
@@ -133,41 +133,38 @@ if ($current_project && !$project_policy_disabled) {
        . "}\n"
        . "</style>\n";
     ?>
+    <script>
+        if (localStorage.getItem('theme') === 'light') {
+            document.documentElement.classList.add('light-theme');
+        }
+    </script>
 
     <style>
     :root {
-        --primary: #d97706;
-        --primary-glow: rgba(217, 119, 6, 0.35);
-        --secondary: #fbbf24;
-        --secondary-glow: rgba(251, 191, 36, 0.35);
-        --bg-dark: #0c0804;
-        --bg-card: rgba(28, 19, 10, 0.7);
-        --bg-card-inner: rgba(40, 27, 14, 0.5);
-        --border-glass: rgba(255, 243, 224, 0.1);
-        --text-primary: #fdfaf7;
-        --text-secondary: #e6dfd5;
-        --text-muted: #9c9183;
-        --radius-xl: 20px;
-        --radius-lg: 16px;
+        --bg-dark: #0E0E0D;
+        --bg-card: #171715;
+        --bg-card-inner: #20201D;
+        --border-glass: rgba(242, 239, 233, 0.10);
+        --text-primary: #F2EFE9;
+        --text-secondary: #B5AFA7;
+        --text-muted: #8A847D;
+        --radius-xl: 18px;
+        --radius-lg: 14px;
         --radius-md: 10px;
-        --transition-smooth: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+        --transition-smooth: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
     }
     html.light-theme, body.light-theme {
-        --primary: #2563eb;
-        --primary-glow: rgba(37, 99, 235, 0.35);
-        --secondary: #60a5fa;
-        --secondary-glow: rgba(96, 165, 250, 0.35);
-        --bg-dark: #f8fafc;
-        --bg-card: rgba(255, 255, 255, 0.85);
-        --bg-card-inner: rgba(241, 245, 249, 0.8);
-        --border-glass: rgba(0, 0, 0, 0.08);
-        --text-primary: #0f172a;
-        --text-secondary: #334155;
-        --text-muted: #64748b;
+        --bg-dark: #F8F7F4;
+        --bg-card: #FFFFFF;
+        --bg-card-inner: #EFECE6;
+        --border-glass: rgba(20, 20, 19, 0.10);
+        --text-primary: #141413;
+        --text-secondary: #57534E;
+        --text-muted: #78716C;
     }
 
     body {
-        font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
         background-color: var(--bg-dark);
         color: var(--text-primary);
         line-height: 1.7;
