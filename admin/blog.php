@@ -194,7 +194,8 @@ $token = generate_csrf_token();
 
 $admin_page_title = 'Blog Yönetimi';
 $active_page = 'blog';
-$extra_head_html = '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/easymde/dist/easymde.min.css">' . "\n"
+$extra_head_html = '<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">' . "\n"
+    . '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/easymde/dist/easymde.min.css">' . "\n"
     . '<script src="https://cdn.jsdelivr.net/npm/easymde/dist/easymde.min.js"></script>';
 require __DIR__ . '/partials/header.php';
 ?>
@@ -319,12 +320,14 @@ require __DIR__ . '/partials/header.php';
             element: document.getElementById('content'),
             forceSync: true,
             spellChecker: false,
+            autoDownloadFontAwesome: false,
             maxHeight: "300px"
         });
         const easyMDE_en = new EasyMDE({ 
             element: document.getElementById('content_en'),
             forceSync: true,
             spellChecker: false,
+            autoDownloadFontAwesome: false,
             maxHeight: "300px"
         });
     </script>

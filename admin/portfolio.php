@@ -143,8 +143,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $error_message = $demo_err;
                 } elseif (empty($title) || empty($description)) {
                     $error_message = 'Başlık ve açıklama alanları zorunludur.';
-                } elseif (!isset($_FILES['image']) || $_FILES['image']['error'] === UPLOAD_ERR_NO_FILE) {
-                    $error_message = 'Lütfen proje için bir görsel yükleyin.';
                 } else {
                     try {
                         // Uniqueness check
@@ -154,8 +152,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             $slug = $slug . '-' . time();
                         }
 
-                        // Upload image
-                        $uploaded_file = handle_image_upload($_FILES['image']);
+                        // Upload image (optional)
+                        $uploaded_file = '';
+                        if (isset($_FILES['image']) && (int)$_FILES['image']['error'] !== UPLOAD_ERR_NO_FILE) {
+                            $uploaded_file = handle_image_upload($_FILES['image']);
+                        }
 
                         // Upload file if any
                         $file_path = '';
@@ -830,7 +831,8 @@ $portfolio_items = $stmt->fetchAll();
 // Generate CSRF token
 $token = generate_csrf_token();
 
-$extra_head_html = '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/easymde/dist/easymde.min.css">' . "\n"
+$extra_head_html = '<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">' . "\n"
+    . '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/easymde/dist/easymde.min.css">' . "\n"
     . '<script src="https://cdn.jsdelivr.net/npm/easymde/dist/easymde.min.js"></script>';
 $admin_page_title = 'Portföy Yönetimi';
 $active_page = 'portfolio';
@@ -1041,13 +1043,13 @@ require __DIR__ . '/partials/header.php';
             </div>
 
             <div class="form-group">
-                <label for="image">Proje Görseli <?php echo $edit_mode ? '(Değiştirmek istemiyorsanız boş bırakın)' : ''; ?></label>
+                <label for="image">Proje Görseli <?php echo $edit_mode ? '(Opsiyonel — değiştirmek istemiyorsanız boş bırakın)' : '(Opsiyonel)'; ?></label>
                 <?php if ($edit_mode && !empty($edit_image)): ?>
                     <div class="thumbnail-preview mb-1">
                         <img src="../uploads/<?php echo escape($edit_image); ?>" alt="Önizleme">
                     </div>
                 <?php endif; ?>
-                <input type="file" id="image" name="image" accept="image/*" <?php echo $edit_mode ? '' : 'required'; ?>>
+                <input type="file" id="image" name="image" accept="image/*">
             </div>
 
             <div class="form-group" style="border-top: 1px solid var(--border); padding-top: 15px; margin-top: 15px;">
@@ -1187,12 +1189,14 @@ require __DIR__ . '/partials/header.php';
         element: document.getElementById('content'),
         forceSync: true,
         spellChecker: false,
+        autoDownloadFontAwesome: false,
         maxHeight: "300px"
     });
     const easyMDE_en = new EasyMDE({
         element: document.getElementById('content_en'),
         forceSync: true,
         spellChecker: false,
+        autoDownloadFontAwesome: false,
         maxHeight: "300px"
     });
 

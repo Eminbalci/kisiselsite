@@ -460,21 +460,51 @@ function handle_image_upload(array $file, string $target_dir = '../uploads/'): s
         throw new Exception("Geçersiz dosya yükleme isteği.");
     }
 
-    // Verify MIME Type using finfo
+    // Verify MIME Type using finfo, mime_content_type, getimagesize, or binary magic bytes
     $allowed_mimes = [
         'image/jpeg' => 'jpg',
         'image/png'  => 'png',
         'image/gif'  => 'gif',
         'image/webp' => 'webp'
     ];
-    
-    if (!class_exists('finfo')) {
-        throw new Exception("Sunucu dosya doğrulama modülü (fileinfo) eksik.");
+
+    $tmp_path = (string)$file['tmp_name'];
+    $mime = '';
+
+    if (class_exists('finfo')) {
+        $finfo = new finfo(FILEINFO_MIME_TYPE);
+        $mime = strtolower((string)$finfo->file($tmp_path));
+    } elseif (function_exists('mime_content_type')) {
+        $detected = @mime_content_type($tmp_path);
+        if (is_string($detected)) {
+            $mime = strtolower($detected);
+        }
     }
 
-    $finfo = new finfo(FILEINFO_MIME_TYPE);
-    $mime = (string)$finfo->file((string)$file['tmp_name']);
-    
+    if (!array_key_exists($mime, $allowed_mimes) && function_exists('getimagesize')) {
+        $img_info = @getimagesize($tmp_path);
+        if (is_array($img_info) && isset($img_info['mime'])) {
+            $mime = strtolower((string)$img_info['mime']);
+        }
+    }
+
+    if (!array_key_exists($mime, $allowed_mimes)) {
+        $fh = @fopen($tmp_path, 'rb');
+        $hdr = $fh ? (string)@fread($fh, 16) : '';
+        if ($fh) {
+            @fclose($fh);
+        }
+        if (strlen($hdr) >= 3 && substr($hdr, 0, 3) === "\xFF\xD8\xFF") {
+            $mime = 'image/jpeg';
+        } elseif (strlen($hdr) >= 8 && substr($hdr, 0, 8) === "\x89PNG\r\n\x1a\n") {
+            $mime = 'image/png';
+        } elseif (strlen($hdr) >= 6 && (substr($hdr, 0, 6) === 'GIF87a' || substr($hdr, 0, 6) === 'GIF89a')) {
+            $mime = 'image/gif';
+        } elseif (strlen($hdr) >= 12 && substr($hdr, 0, 4) === 'RIFF' && substr($hdr, 8, 4) === 'WEBP') {
+            $mime = 'image/webp';
+        }
+    }
+
     if (!array_key_exists($mime, $allowed_mimes)) {
         throw new Exception("Sadece JPG, PNG, GIF ve WEBP formatları desteklenmektedir.");
     }
